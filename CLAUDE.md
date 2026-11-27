@@ -63,6 +63,7 @@ Alle Klassen liegen in `src/finance_manager/model/`.
 
 - `src/finance_manager/`: der gesamte Quellcode des Projekts.
   - `model/`: das Datenmodell, ohne Abhängigkeit zu Speicherung oder Oberfläche.
+  - `logic/`: die Fachlogik auf dem Modell. `Management` (`management.py`) legt alle Geldorte und Töpfe eines Nutzers an und hält sie, mit eigener `UserConfig`.
 - `tests/`: alle Tests (pytest), gleich gegliedert wie `src/finance_manager/`.
 - `.github/`: CI-Workflow und Vorlage für Pull Requests.
 - `data/`: lokale Daten des Programms. Der Inhalt ist per `.gitignore` ausgeschlossen, nur `data/.gitkeep` ist versioniert. Hier liegen persönliche Finanzdaten: **niemals committen** und keine echten Daten in Code, Tests oder Beispielen verwenden.
@@ -169,7 +170,7 @@ Wir programmieren nach den Prinzipien von Clean Code. Lesbarkeit und Verständli
 - Eine Funktion erledigt genau eine Aufgabe und ist kurz.
 - Keine feste Obergrenze für Parameter. Gehören mehrere Werte fachlich zusammen, wird daraus ein eigenes Objekt (z. B. `Salary` aus Wert, Geldort und Topf).
 - Keine versteckten Seiteneffekte: Eine Funktion tut, was ihr Name verspricht, und nichts darüber hinaus.
-- Abfragen und Befehle trennen: Eine Funktion ändert entweder einen Zustand oder liefert einen Wert, nicht beides.
+- Abfragen und Befehle trennen: Eine Funktion ändert entweder einen Zustand oder liefert einen Wert, nicht beides. Ausnahme: `create_…`-Methoden legen ein Objekt an und geben es zurück, weil man es fast immer direkt weiterbraucht.
 - Keine Flag-Parameter, die das Verhalten umschalten. Stattdessen zwei Funktionen schreiben.
 - **Single Return:** Jede Funktion hat genau ein `return`, und zwar am Ende. Keine vorzeitigen Rücksprünge; das Ergebnis wird in einer Variablen gesammelt und am Schluss zurückgegeben.
 

@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `SalaryPlan` with `Salary`, remainder Topf, valid-from month and an allocation
     of `SalaryPart`s made of named `SalaryPartItem`s; every change is checked so
     that the allocation never exceeds the salary
+- `Management` in `finance_manager.logic`: creates and keeps all Geldorte and
+  Töpfe of the user, with its own `UserConfig`
 
 ### Changed
 
