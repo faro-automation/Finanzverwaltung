@@ -82,6 +82,10 @@ class Geldort(ABC):
         """Set how much money is currently there, e.g. at the first setup."""
         self._actual_value = value
 
+    def is_value_zero(self) -> bool:
+        """Whether the actual value is zero, so the Geldort could be closed."""
+        return self._actual_value.is_zero
+
     def close(self) -> None:
         """Mark the Geldort as closed. It and its identifier are kept.
 
@@ -89,7 +93,7 @@ class Geldort(ABC):
         """
         if not self.is_active:
             raise GeldortAlreadyClosedError(self._identifier)
-        if self._actual_value.number != 0:
+        if not self.is_value_zero():
             raise GeldortValueNotZeroError(self._identifier, self._actual_value.number)
         self._status = GeldortStatus.CLOSED
 

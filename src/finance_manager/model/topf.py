@@ -49,7 +49,7 @@ class Topf:
         self._geldort_values = {
             identifier: value
             for identifier, value in (geldort_values or {}).items()
-            if value.number != 0
+            if not value.is_zero
         }
         self._status = TopfStatus.ACTIVE
 
@@ -121,6 +121,13 @@ class Topf:
         )
         return Value(total)
 
+    def is_value_zero(self) -> bool:
+        """Whether the actual value is zero, so the Topf could be aufgelöst.
+
+        Values at several Geldorte may add up to zero, e.g. +50 € and -50 €.
+        """
+        return self.get_actual_value().is_zero
+
     def aufloesen(self) -> None:
         """Mark the Topf as aufgelöst. Its history is kept.
 
@@ -129,7 +136,6 @@ class Topf:
         """
         if not self.is_active:
             raise TopfAlreadyAufgeloestError(self.name)
-        actual_number = self.get_actual_value().number
-        if actual_number != 0:
-            raise TopfValueNotZeroError(self.name, actual_number)
+        if not self.is_value_zero():
+            raise TopfValueNotZeroError(self.name, self.get_actual_value().number)
         self._status = TopfStatus.AUFGELOEST

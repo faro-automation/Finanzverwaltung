@@ -31,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     that the allocation never exceeds the salary
 - `Management` in `finance_manager.logic`: creates and keeps all Geldorte and
   Töpfe of the user, with its own `UserConfig`
+- `is_value_zero()` on `Topf` and `Geldort` to check beforehand whether they can
+  be aufgelöst or closed, and `Value.is_zero`
 
 ### Changed
 

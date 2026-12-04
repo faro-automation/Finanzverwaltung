@@ -29,6 +29,12 @@ def test_is_negative_follows_sign_of_number() -> None:
     assert not Value(Decimal("0")).is_negative
 
 
+def test_is_zero_only_for_zero() -> None:
+    assert Value(Decimal("0.00")).is_zero
+    assert not Value(Decimal("0.01")).is_zero
+    assert not Value(Decimal("-0.01")).is_zero
+
+
 def test_value_rejects_more_decimals_than_currency_allows() -> None:
     with pytest.raises(InvalidValueError):
         Value(Decimal("1.005"))

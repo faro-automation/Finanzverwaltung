@@ -93,6 +93,20 @@ def test_actual_value_can_be_set_for_first_setup() -> None:
     assert girokonto.get_actual_value() == Value(Decimal("1840.00"))
 
 
+def test_new_geldort_value_is_zero() -> None:
+    schublade = Bargeld(UserConfig(), "Schublade")
+
+    assert schublade.is_value_zero()
+
+
+@pytest.mark.parametrize("number", ["10.00", "-10.00"])
+def test_geldort_value_other_than_zero_is_not_zero(number: str) -> None:
+    schublade = Bargeld(UserConfig(), "Schublade")
+    schublade.set_actual_value(Value(Decimal(number)))
+
+    assert not schublade.is_value_zero()
+
+
 def test_new_geldort_is_active() -> None:
     konto = Bankkonto(UserConfig(), "Alltag", "ING", Kontoart.GIROKONTO)
 
