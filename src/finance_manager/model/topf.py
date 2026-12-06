@@ -93,9 +93,8 @@ class Topf:
         month of the latest rename.
         """
         if self._renames and valid_from <= self._renames[-1][0]:
-            last_month = self._renames[-1][0]
             raise TopfRenameNotAfterLastRenameError(
-                self.name, f"{last_month.year}-{last_month.number:02d}"
+                self.name, str(self._renames[-1][0])
             )
         config.register_topf_name(new_name)
         self._renames.append((valid_from, new_name))

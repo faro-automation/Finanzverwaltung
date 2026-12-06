@@ -1,4 +1,4 @@
-"""Management: keeping all Geldorte, Töpfe and unconfirmed Auszüge of the user."""
+"""Management: keeping all Geldorte, Töpfe, Auszüge and salary plans of the user."""
 
 from datetime import date
 from decimal import Decimal
@@ -10,12 +10,14 @@ from finance_manager.model.errors import (
     AuszugEntryNotFullyAssignedError,
     AuszugNotUnconfirmedError,
     BilanzNotBalancedError,
+    DuplicateSalaryPlanError,
     DuplicateTopfInAuszugEntryError,
     EntryPartDirectionMismatchError,
     GeldortNotAtStartValueError,
     GeldortStillMainGeldortError,
     GeldortStillUsedByToepfeError,
     SalaryNotSufficientError,
+    SalaryPlanNotFoundError,
     TopfAlreadyAufgeloestError,
     UnconfirmedAuszugExistsError,
 )
@@ -27,6 +29,7 @@ from finance_manager.model.geldort import (
     Kontoart,
 )
 from finance_manager.model.money import Value
+from finance_manager.model.month import Month
 from finance_manager.model.salary import SalaryPlan
 from finance_manager.model.topf import Topf
 from finance_manager.model.transaction import RealTransaction, TopfTransfer
@@ -39,8 +42,8 @@ class Management:
     Geldort and every Topf. It keeps its own UserConfig for identifiers and
     Topf names. Storing the data permanently is not part of this class.
 
-    It also keeps every added Auszug until it is confirmed or discarded, and
-    all transactions that took effect.
+    It also keeps every added Auszug until it is confirmed or discarded, all
+    transactions that took effect, and all salary plans.
     """
 
     def __init__(self) -> None:
@@ -50,6 +53,7 @@ class Management:
         self._unconfirmed_auszuege: list[Auszug] = []
         self._real_transactions: list[RealTransaction] = []
         self._topf_transfers: list[TopfTransfer] = []
+        self._salary_plans: list[SalaryPlan] = []
 
     @property
     def geldorte(self) -> tuple[Geldort, ...]:
@@ -214,9 +218,34 @@ class Management:
         )
         self._apply_topf_transfer(transfer)
 
-    def split_salary(self, plan: SalaryPlan, transaction_date: date) -> None:
-        """Split the salary that actually arrived into the Töpfe of the plan.
+    def add_salary_plan(self, plan: SalaryPlan) -> None:
+        """Keep a SalaryPlan. Only one plan can start in the same month."""
+        self._check_no_plan_starts_in(plan.valid_from)
+        self._salary_plans.append(plan)
 
+    def change_salary_plan_start(self, plan: SalaryPlan, valid_from: Month) -> None:
+        """Let a plan start in another month, in which no other plan may start.
+
+        Salaries that were already split stay as they are.
+        """
+        if valid_from != plan.valid_from:
+            self._check_no_plan_starts_in(valid_from)
+        plan.change_valid_from(valid_from)
+
+    def get_salary_plan(self, month: Month) -> SalaryPlan:
+        """Return the plan valid in this month: the latest that has started by then."""
+        started_plans = [
+            plan for plan in self._salary_plans if plan.valid_from <= month
+        ]
+        if not started_plans:
+            raise SalaryPlanNotFoundError(str(month))
+        return max(started_plans, key=lambda plan: plan.valid_from)
+
+    def split_salary(self, month: Month, transaction_date: date) -> None:
+        """Split the salary that actually arrived by the plan valid in this month.
+
+        The month is the one the salary is meant for; the transaction_date may
+        be earlier, e.g. at the end of the month before.
         What arrived is everything the salary Topf holds at the Geldort of the
         salary. Every Topf gets its planned part, the remainder_topf gets the
         rest. All money stays at that Geldort; moving it to the Geldort of a
@@ -225,6 +254,7 @@ class Management:
         If the money does not cover all parts or another check fails, an error
         is raised and nothing is split.
         """
+        plan = self.get_salary_plan(month)
         salary = plan.salary
         arrived_value = salary.topf.geldort_values.get(
             salary.geldort.identifier, Value(Decimal(0))
@@ -259,6 +289,11 @@ class Management:
         )
         transfer.target.add_geldort_value(transfer.geldort, transfer.value)
         self._topf_transfers.append(transfer)
+
+    def _check_no_plan_starts_in(self, month: Month) -> None:
+        """Raise an error if a kept SalaryPlan already starts in this month."""
+        if any(plan.valid_from == month for plan in self._salary_plans):
+            raise DuplicateSalaryPlanError(str(month))
 
     def _check_is_unconfirmed(self, auszug: Auszug) -> None:
         """Raise an error if this Auszug is not waiting for confirmation."""

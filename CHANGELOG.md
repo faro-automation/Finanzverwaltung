@@ -45,8 +45,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Topf.change_main_geldort` sets another main Geldort
 - `Management.transfer_between_toepfe` moves money between Töpfe right away;
   the source Topf may become negative
+- `Management` keeps all salary plans: `add_salary_plan` (one per starting month),
+  `change_salary_plan_start` and `get_salary_plan` for the plan valid in a month
 - `Management.split_salary` splits the salary that actually arrived into the
-  Töpfe of a `SalaryPlan`; the remainder Topf gets the rest, and nothing is
+  Töpfe of the `SalaryPlan` valid in the given month; the remainder Topf gets the rest, and nothing is
   split if the money does not cover all parts
 
 ### Changed

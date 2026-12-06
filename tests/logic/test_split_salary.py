@@ -16,11 +16,13 @@ from finance_manager.model import (
 )
 from finance_manager.model.errors import (
     SalaryNotSufficientError,
+    SalaryPlanNotFoundError,
     SameTopfTransferError,
     TopfAlreadyAufgeloestError,
 )
 
-DAY = date(2026, 3, 1)
+MARCH = Month(2026, 3)
+DAY = date(2026, 2, 27)
 
 
 def euro(number: str) -> Value:
@@ -63,6 +65,7 @@ class Household:
                 ),
             ),
         )
+        self.management.add_salary_plan(self.plan)
 
     def receive_salary(self, number: str) -> None:
         """Put this value into the salary Topf at the Girokonto."""
@@ -70,8 +73,8 @@ class Household:
         self.gehalt.add_geldort_value(self.girokonto, euro(number))
 
     def split_salary(self) -> None:
-        """Split the salary by the plan."""
-        self.management.split_salary(self.plan, DAY)
+        """Split the salary for March, already at the end of February."""
+        self.management.split_salary(MARCH, DAY)
 
     def get_values(self) -> tuple[Value, ...]:
         """Return what Gehalt, Urlaub, Essen and Freizeit hold, in this order."""
@@ -189,3 +192,25 @@ def test_nothing_is_split_if_one_transfer_is_invalid(household: Household) -> No
 
     assert household.get_values() == euros("1000", "0", "0", "0")
     assert household.management.topf_transfers == ()
+
+
+def test_split_uses_the_plan_of_the_month_not_of_the_date(
+    household: Household,
+) -> None:
+    household.management.add_salary_plan(
+        SalaryPlan(household.plan.salary, household.essen, valid_from=MARCH)
+    )
+    household.receive_salary("1000.00")
+
+    household.split_salary()
+
+    assert household.get_values() == euros("0", "0", "1000", "0")
+
+
+def test_nothing_is_split_without_a_plan_for_the_month(household: Household) -> None:
+    household.receive_salary("1000.00")
+
+    with pytest.raises(SalaryPlanNotFoundError):
+        household.management.split_salary(Month(2025, 12), DAY)
+
+    assert household.get_values() == euros("1000", "0", "0", "0")

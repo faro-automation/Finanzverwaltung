@@ -122,6 +122,20 @@ class SalaryNotSufficientError(FinanceError):
         )
 
 
+class DuplicateSalaryPlanError(FinanceError):
+    """Raised when adding a second SalaryPlan that starts in the same month."""
+
+    def __init__(self, month: str) -> None:
+        super().__init__(f"There is already a salary plan valid from {month} on")
+
+
+class SalaryPlanNotFoundError(FinanceError):
+    """Raised when no SalaryPlan is valid yet in the given month."""
+
+    def __init__(self, month: str) -> None:
+        super().__init__(f"There is no salary plan for {month}")
+
+
 class SalaryPartNotFoundError(FinanceError):
     """Raised when a SalaryPlan has no part for the given Topf."""
 
