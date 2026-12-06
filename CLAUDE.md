@@ -52,7 +52,7 @@ Alle Klassen liegen in `src/finance_manager/model/`.
   - Reale Buchung: Jahr, Monat und je Monat hochzählende Zahl: `2026_03_0042`.
   - Topfumbuchung: Jahr, Monat, Name des Quelltopfs und je Monat und Quelltopf hochzählende Zahl: `2026_03_Urlaub_0002`.
   - Topf: der vom Nutzer gewählte Name, eindeutig pro Nutzer. Umbenennen geht ab einem Monat (`rename`); `get_name(month)` liefert den damals gültigen Namen. Alte Namen bleiben reserviert.
-- Geldorte werden nie gelöscht, nur geschlossen, und nur bei Wert 0. Töpfe werden nur bei Wert 0 aufgelöst.
+- Geldorte werden nie gelöscht, nur geschlossen, und nur bei Wert 0. Geschlossen wird über `Management.close_geldort`: Dort darf auch kein Topf mehr einen Wert haben, kein Auszug unbestätigt sein, und er darf nicht Hauptgeldort eines aktiven Topfs sein. Im letzten Fall fragt später die Oberfläche, ob der Topf aufgelöst wird oder einen anderen Hauptgeldort bekommt (`change_main_geldort`). Töpfe werden nur bei Wert 0 aufgelöst.
 - Im Topf fällt ein Geldort weg, sobald sein Wert 0 erreicht; derselbe Geldort steht nie doppelt drin.
 - Die Gehaltsteile dürfen zusammen nie mehr als das Gehalt ergeben. Jede Änderung am `SalaryPlan` wird vorher geprüft und bei Verstoß mit Fehler abgelehnt.
 - **Nur vorbereitende Felder** (z. B. `Currency.exchange_rate`) werden mit `None` initialisiert, bis es eine echte Verwendung gibt.

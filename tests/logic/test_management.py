@@ -9,6 +9,9 @@ from finance_manager.model.errors import (
     AuszugNotUnconfirmedError,
     DuplicateTopfNameError,
     GeldortNotAtStartValueError,
+    GeldortStillMainGeldortError,
+    GeldortStillUsedByToepfeError,
+    GeldortValueNotZeroError,
     UnconfirmedAuszugExistsError,
 )
 
@@ -167,3 +170,81 @@ def test_auszug_that_was_not_added_cannot_be_discarded() -> None:
 
     with pytest.raises(AuszugNotUnconfirmedError):
         management.discard_auszug(make_auszug(schublade, "0.00", "50.00"))
+
+
+def test_unused_geldort_can_be_closed_and_is_kept() -> None:
+    management = Management()
+    schublade = management.create_bargeld("Schublade")
+
+    management.close_geldort(schublade)
+
+    assert not schublade.is_active
+    assert management.geldorte == (schublade,)
+
+
+def test_geldort_with_value_cannot_be_closed() -> None:
+    management = Management()
+    schublade = management.create_bargeld("Schublade")
+    schublade.set_actual_value(euro("10.00"))
+
+    with pytest.raises(GeldortValueNotZeroError):
+        management.close_geldort(schublade)
+
+
+def test_geldort_where_toepfe_cancel_out_cannot_be_closed() -> None:
+    management = Management()
+    schublade = management.create_bargeld("Schublade")
+    urlaub = management.create_topf("Urlaub", main_geldort=schublade)
+    drogerie = management.create_topf("Drogerie", main_geldort=schublade)
+    urlaub.add_geldort_value(schublade, euro("50.00"))
+    drogerie.add_geldort_value(schublade, euro("-50.00"))
+
+    with pytest.raises(GeldortStillUsedByToepfeError, match="Urlaub, Drogerie"):
+        management.close_geldort(schublade)
+
+    assert schublade.is_active
+
+
+def test_geldort_with_unconfirmed_auszug_cannot_be_closed() -> None:
+    management = Management()
+    schublade = management.create_bargeld("Schublade")
+    management.add_auszug(make_auszug(schublade, "0.00", "50.00"))
+
+    with pytest.raises(UnconfirmedAuszugExistsError):
+        management.close_geldort(schublade)
+
+    assert schublade.is_active
+
+
+def test_main_geldort_of_an_active_topf_cannot_be_closed() -> None:
+    management = Management()
+    schublade = management.create_bargeld("Schublade")
+    management.create_topf("Urlaub", main_geldort=schublade)
+
+    with pytest.raises(GeldortStillMainGeldortError, match="Urlaub"):
+        management.close_geldort(schublade)
+
+    assert schublade.is_active
+
+
+def test_geldort_can_be_closed_after_its_topf_is_aufgeloest() -> None:
+    management = Management()
+    schublade = management.create_bargeld("Schublade")
+    urlaub = management.create_topf("Urlaub", main_geldort=schublade)
+    urlaub.aufloesen()
+
+    management.close_geldort(schublade)
+
+    assert not schublade.is_active
+
+
+def test_geldort_can_be_closed_after_its_topf_gets_another_main_geldort() -> None:
+    management = Management()
+    schublade = management.create_bargeld("Schublade")
+    girokonto = management.create_bankkonto("Alltag", "ING", Kontoart.GIROKONTO)
+    urlaub = management.create_topf("Urlaub", main_geldort=schublade)
+    urlaub.change_main_geldort(girokonto)
+
+    management.close_geldort(schublade)
+
+    assert not schublade.is_active

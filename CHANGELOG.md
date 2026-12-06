@@ -40,6 +40,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `has_unconfirmed_auszug` and `get_unconfirmed_auszuege`
 - `Management.confirm_auszug` checks an Auszug and its split into Töpfe, then
   records its transactions and updates the Geldort and the Töpfe
+- `Management.close_geldort` closes a Geldort only if no Topf has a value there,
+  no Auszug is unconfirmed and it is not the main Geldort of an active Topf
+- `Topf.change_main_geldort` sets another main Geldort
 
 ### Changed
 

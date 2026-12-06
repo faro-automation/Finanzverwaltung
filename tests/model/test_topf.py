@@ -227,3 +227,12 @@ def test_old_name_stays_reserved_after_rename() -> None:
 
     with pytest.raises(DuplicateTopfNameError):
         Topf(config, "Urlaub", main_geldort=SPARBUCH)
+
+
+def test_changing_the_main_geldort_moves_no_money() -> None:
+    topf = make_topf({SPARBUCH.identifier: euro("10.00")})
+
+    topf.change_main_geldort(SCHUBLADE)
+
+    assert topf.main_geldort is SCHUBLADE
+    assert topf.geldort_values == {SPARBUCH.identifier: euro("10.00")}

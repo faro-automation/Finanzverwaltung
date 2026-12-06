@@ -12,6 +12,8 @@ from finance_manager.model.errors import (
     DuplicateTopfInAuszugEntryError,
     EntryPartDirectionMismatchError,
     GeldortNotAtStartValueError,
+    GeldortStillMainGeldortError,
+    GeldortStillUsedByToepfeError,
     UnconfirmedAuszugExistsError,
 )
 from finance_manager.model.geldort import (
@@ -89,6 +91,41 @@ class Management:
         self._toepfe.append(topf)
         return topf
 
+    def get_toepfe_at(self, geldort: Geldort) -> tuple[Topf, ...]:
+        """Return all Töpfe that have a value at this Geldort."""
+        return tuple(
+            topf for topf in self._toepfe if geldort.identifier in topf.geldort_values
+        )
+
+    def get_active_toepfe_with_main_geldort(self, geldort: Geldort) -> tuple[Topf, ...]:
+        """Return all active Töpfe that have this Geldort as main Geldort."""
+        return tuple(
+            topf
+            for topf in self._toepfe
+            if topf.is_active and topf.main_geldort is geldort
+        )
+
+    def close_geldort(self, geldort: Geldort) -> None:
+        """Close a Geldort that nothing depends on any more.
+
+        It must have no unconfirmed Auszug, no Topf may have a value there, it
+        must not be the main Geldort of an active Topf, and its own value must
+        be zero.
+        """
+        if self.has_unconfirmed_auszug(geldort):
+            raise UnconfirmedAuszugExistsError(geldort.identifier)
+        toepfe = self.get_toepfe_at(geldort)
+        if toepfe:
+            raise GeldortStillUsedByToepfeError(
+                geldort.identifier, tuple(topf.name for topf in toepfe)
+            )
+        main_toepfe = self.get_active_toepfe_with_main_geldort(geldort)
+        if main_toepfe:
+            raise GeldortStillMainGeldortError(
+                geldort.identifier, tuple(topf.name for topf in main_toepfe)
+            )
+        geldort.close()
+
     def get_unconfirmed_auszuege(self) -> tuple[Auszug, ...]:
         """Return all Auszüge that still have to be confirmed, oldest first."""
         return tuple(self._unconfirmed_auszuege)
@@ -145,8 +182,7 @@ class Management:
         toepfe_number = sum(
             (
                 topf.geldort_values[identifier].number
-                for topf in self._toepfe
-                if identifier in topf.geldort_values
+                for topf in self.get_toepfe_at(auszug.geldort)
             ),
             Decimal(0),
         )

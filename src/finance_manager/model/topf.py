@@ -100,6 +100,10 @@ class Topf:
         config.register_topf_name(new_name)
         self._renames.append((valid_from, new_name))
 
+    def change_main_geldort(self, main_geldort: Geldort) -> None:
+        """Set another main Geldort. No money moves."""
+        self._main_geldort = main_geldort
+
     def add_geldort_value(self, geldort: Geldort, value: Value) -> None:
         """Add a value at a Geldort.
 

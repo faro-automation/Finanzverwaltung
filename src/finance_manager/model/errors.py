@@ -60,6 +60,26 @@ class GeldortValueNotZeroError(FinanceError):
         )
 
 
+class GeldortStillUsedByToepfeError(FinanceError):
+    """Raised when closing a Geldort where Töpfe still have a value."""
+
+    def __init__(self, identifier: str, topf_names: tuple[str, ...]) -> None:
+        super().__init__(
+            f"These Töpfe still have a value at Geldort '{identifier}': "
+            + ", ".join(topf_names)
+        )
+
+
+class GeldortStillMainGeldortError(FinanceError):
+    """Raised when closing a Geldort that is the main Geldort of active Töpfe."""
+
+    def __init__(self, identifier: str, topf_names: tuple[str, ...]) -> None:
+        super().__init__(
+            f"Geldort '{identifier}' is still the main Geldort of these Töpfe; "
+            "dissolve them or change their main Geldort first: " + ", ".join(topf_names)
+        )
+
+
 class GeldortAlreadyClosedError(FinanceError):
     """Raised when closing a Geldort that is already closed."""
 
@@ -157,7 +177,10 @@ class GeldortNotAtStartValueError(FinanceError):
 
 
 class UnconfirmedAuszugExistsError(FinanceError):
-    """Raised when adding an Auszug while its Geldort still has an unconfirmed one."""
+    """Raised when a Geldort still has an unconfirmed Auszug.
+
+    Until then, no other Auszug can be added and the Geldort cannot be closed.
+    """
 
     def __init__(self, geldort_identifier: str) -> None:
         super().__init__(
