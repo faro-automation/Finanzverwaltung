@@ -38,6 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Management` keeps unconfirmed Auszüge: `add_auszug` (only if the Geldort is
   at the start value and has no other unconfirmed Auszug), `discard_auszug`,
   `has_unconfirmed_auszug` and `get_unconfirmed_auszuege`
+- `Management.confirm_auszug` checks an Auszug and its split into Töpfe, then
+  records its transactions and updates the Geldort and the Töpfe
 
 ### Changed
 

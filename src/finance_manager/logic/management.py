@@ -1,9 +1,16 @@
 """Management: keeping all Geldorte, Töpfe and unconfirmed Auszüge of the user."""
 
-from finance_manager.model.auszug import Auszug
+from decimal import Decimal
+
+from finance_manager.model.auszug import Auszug, AuszugEntry
 from finance_manager.model.config import UserConfig
 from finance_manager.model.errors import (
+    AufgeloesterTopfInAuszugEntryError,
+    AuszugEntryNotFullyAssignedError,
     AuszugNotUnconfirmedError,
+    BilanzNotBalancedError,
+    DuplicateTopfInAuszugEntryError,
+    EntryPartDirectionMismatchError,
     GeldortNotAtStartValueError,
     UnconfirmedAuszugExistsError,
 )
@@ -14,7 +21,9 @@ from finance_manager.model.geldort import (
     Gutscheine,
     Kontoart,
 )
+from finance_manager.model.money import Value
 from finance_manager.model.topf import Topf
+from finance_manager.model.transaction import RealTransaction, TopfTransfer
 
 
 class Management:
@@ -24,7 +33,8 @@ class Management:
     Geldort and every Topf. It keeps its own UserConfig for identifiers and
     Topf names. Storing the data permanently is not part of this class.
 
-    It also keeps every added Auszug until it is confirmed or discarded.
+    It also keeps every added Auszug until it is confirmed or discarded, and
+    all transactions that come from confirmed Auszüge.
     """
 
     def __init__(self) -> None:
@@ -32,6 +42,8 @@ class Management:
         self._geldorte: list[Geldort] = []
         self._toepfe: list[Topf] = []
         self._unconfirmed_auszuege: list[Auszug] = []
+        self._real_transactions: list[RealTransaction] = []
+        self._topf_transfers: list[TopfTransfer] = []
 
     @property
     def geldorte(self) -> tuple[Geldort, ...]:
@@ -42,6 +54,16 @@ class Management:
     def toepfe(self) -> tuple[Topf, ...]:
         """All Töpfe in the order they were created."""
         return tuple(self._toepfe)
+
+    @property
+    def real_transactions(self) -> tuple[RealTransaction, ...]:
+        """All RealTransactions in the order they took effect."""
+        return tuple(self._real_transactions)
+
+    @property
+    def topf_transfers(self) -> tuple[TopfTransfer, ...]:
+        """All TopfTransfers in the order they took effect."""
+        return tuple(self._topf_transfers)
 
     def create_bankkonto(self, name: str, bank: str, kontoart: Kontoart) -> Bankkonto:
         """Create a Bankkonto, keep it and return it."""
@@ -95,6 +117,95 @@ class Management:
 
     def discard_auszug(self, auszug: Auszug) -> None:
         """Drop an unconfirmed Auszug, e.g. to read it in again."""
+        self._check_is_unconfirmed(auszug)
+        self._unconfirmed_auszuege.remove(auszug)
+
+    def confirm_auszug(self, auszug: Auszug) -> None:
+        """Check an unconfirmed Auszug and let all its lines take effect.
+
+        If a check fails, its error is raised and nothing changes, so the
+        Auszug can be corrected and confirmed again.
+        """
+        self._check_is_unconfirmed(auszug)
+        check_entries(auszug)
+        if not self.is_bilanz_balanced(auszug):
+            raise BilanzNotBalancedError(
+                auszug.geldort.identifier, auszug.end_value.number
+            )
+        for entry in auszug.entries:
+            self._record_transactions(entry, auszug.geldort)
+            for part in entry.parts:
+                part.topf.add_geldort_value(auszug.geldort, part.value)
+        auszug.geldort.set_actual_value(auszug.end_value)
+        self._unconfirmed_auszuege.remove(auszug)
+
+    def is_bilanz_balanced(self, auszug: Auszug) -> bool:
+        """Whether the Töpfe at the Geldort plus all lines give the end value."""
+        identifier = auszug.geldort.identifier
+        toepfe_number = sum(
+            (
+                topf.geldort_values[identifier].number
+                for topf in self._toepfe
+                if identifier in topf.geldort_values
+            ),
+            Decimal(0),
+        )
+        entries_number = sum(
+            (entry.value.number for entry in auszug.entries), Decimal(0)
+        )
+        return toepfe_number + entries_number == auszug.end_value.number
+
+    def _check_is_unconfirmed(self, auszug: Auszug) -> None:
+        """Raise an error if this Auszug is not waiting for confirmation."""
         if auszug not in self._unconfirmed_auszuege:
             raise AuszugNotUnconfirmedError(auszug.geldort.identifier)
-        self._unconfirmed_auszuege.remove(auszug)
+
+    def _record_transactions(self, entry: AuszugEntry, geldort: Geldort) -> None:
+        """Keep a line as RealTransaction in its first Topf, the rest as splits.
+
+        A line with value zero has no parts and therefore no Topf.
+        """
+        main_topf = entry.parts[0].topf if entry.parts else None
+        transaction = RealTransaction(
+            self._config,
+            entry.value,
+            entry.transaction_date,
+            geldort,
+            entry.statement_text,
+            entry.get_mark(),
+            main_topf,
+        )
+        self._real_transactions.append(transaction)
+        for part in entry.parts[1:]:
+            split = TopfTransfer(
+                self._config,
+                Value(abs(part.value.number)),
+                entry.transaction_date,
+                source=entry.parts[0].topf,
+                target=part.topf,
+                geldort=geldort,
+                split_of=transaction,
+            )
+            self._topf_transfers.append(split)
+
+
+def check_entries(auszug: Auszug) -> None:
+    """Raise an error naming all affected lines if a line is assigned wrongly."""
+    entries = auszug.entries
+    not_fully_assigned = [entry for entry in entries if not entry.is_fully_assigned]
+    if not_fully_assigned:
+        raise AuszugEntryNotFullyAssignedError(get_statement_texts(not_fully_assigned))
+    with_duplicate = [entry for entry in entries if not entry.has_each_topf_once]
+    if with_duplicate:
+        raise DuplicateTopfInAuszugEntryError(get_statement_texts(with_duplicate))
+    mismatched = [entry for entry in entries if not entry.has_matching_directions]
+    if mismatched:
+        raise EntryPartDirectionMismatchError(get_statement_texts(mismatched))
+    with_aufgeloest = [entry for entry in entries if not entry.has_only_active_toepfe]
+    if with_aufgeloest:
+        raise AufgeloesterTopfInAuszugEntryError(get_statement_texts(with_aufgeloest))
+
+
+def get_statement_texts(entries: list[AuszugEntry]) -> tuple[str, ...]:
+    """Return the statement texts of these lines."""
+    return tuple(entry.statement_text for entry in entries)

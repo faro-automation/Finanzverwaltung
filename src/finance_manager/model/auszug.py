@@ -67,6 +67,24 @@ class AuszugEntry:
         total = sum((part.value.number for part in self._parts), Decimal(0))
         return total == self._value.number
 
+    @property
+    def has_each_topf_once(self) -> bool:
+        """Whether no Topf appears in more than one part."""
+        return len({part.topf for part in self._parts}) == len(self._parts)
+
+    @property
+    def has_matching_directions(self) -> bool:
+        """Whether every part moves money in the same direction as this line."""
+        return all(
+            not part.value.is_zero and part.value.is_negative == self._value.is_negative
+            for part in self._parts
+        )
+
+    @property
+    def has_only_active_toepfe(self) -> bool:
+        """Whether no part belongs to an aufgelöster Topf."""
+        return all(part.topf.is_active for part in self._parts)
+
     def get_mark(self) -> TransactionMark | None:
         """Return the mark of this line, or None if it is not marked."""
         return self._mark

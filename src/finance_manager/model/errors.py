@@ -179,6 +179,55 @@ class AuszugNotUnconfirmedError(FinanceError):
         )
 
 
+class AuszugEntryNotFullyAssignedError(FinanceError):
+    """Raised when the parts of some Auszug lines do not add up to their value."""
+
+    def __init__(self, statement_texts: tuple[str, ...]) -> None:
+        super().__init__(
+            "These lines are not fully assigned to Töpfe: " + ", ".join(statement_texts)
+        )
+
+
+class DuplicateTopfInAuszugEntryError(FinanceError):
+    """Raised when some Auszug lines have several parts for the same Topf."""
+
+    def __init__(self, statement_texts: tuple[str, ...]) -> None:
+        super().__init__(
+            "These lines contain the same Topf more than once: "
+            + ", ".join(statement_texts)
+        )
+
+
+class EntryPartDirectionMismatchError(FinanceError):
+    """Raised when parts of some Auszug lines are zero or have the wrong sign."""
+
+    def __init__(self, statement_texts: tuple[str, ...]) -> None:
+        super().__init__(
+            "These lines have parts that are zero or have the opposite sign: "
+            + ", ".join(statement_texts)
+        )
+
+
+class AufgeloesterTopfInAuszugEntryError(FinanceError):
+    """Raised when some Auszug lines are assigned to an aufgelöster Topf."""
+
+    def __init__(self, statement_texts: tuple[str, ...]) -> None:
+        super().__init__(
+            "These lines are assigned to an aufgelöster Topf: "
+            + ", ".join(statement_texts)
+        )
+
+
+class BilanzNotBalancedError(FinanceError):
+    """Raised when the Töpfe at a Geldort would not match the end of its Auszug."""
+
+    def __init__(self, geldort_identifier: str, end_number: Decimal) -> None:
+        super().__init__(
+            f"The Töpfe at Geldort '{geldort_identifier}' would not add up to "
+            f"the end value {end_number} of the Auszug"
+        )
+
+
 class SplitGeldortMismatchError(FinanceError):
     """Raised when a split is not on the Geldort of its RealTransaction."""
 
