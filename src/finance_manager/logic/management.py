@@ -15,6 +15,7 @@ from finance_manager.model.errors import (
     GeldortNotAtStartValueError,
     GeldortStillMainGeldortError,
     GeldortStillUsedByToepfeError,
+    SalaryNotSufficientError,
     TopfAlreadyAufgeloestError,
     UnconfirmedAuszugExistsError,
 )
@@ -26,6 +27,7 @@ from finance_manager.model.geldort import (
     Kontoart,
 )
 from finance_manager.model.money import Value
+from finance_manager.model.salary import SalaryPlan
 from finance_manager.model.topf import Topf
 from finance_manager.model.transaction import RealTransaction, TopfTransfer
 
@@ -206,14 +208,56 @@ class Management:
         The value of the Geldort stays the same. The source may become
         negative: that is how the user borrows from a Topf.
         """
-        for topf in (source, target):
-            if not topf.is_active:
-                raise TopfAlreadyAufgeloestError(topf.name)
+        check_toepfe_are_active((source, target))
         transfer = TopfTransfer(
             self._config, value, transaction_date, source, target, geldort
         )
-        source.add_geldort_value(geldort, Value(-value.number))
-        target.add_geldort_value(geldort, value)
+        self._apply_topf_transfer(transfer)
+
+    def split_salary(self, plan: SalaryPlan, transaction_date: date) -> None:
+        """Split the salary that actually arrived into the Töpfe of the plan.
+
+        What arrived is everything the salary Topf holds at the Geldort of the
+        salary. Every Topf gets its planned part, the remainder_topf gets the
+        rest. All money stays at that Geldort; moving it to the Geldort of a
+        part is a real booking and comes with the Auszüge.
+
+        If the money does not cover all parts or another check fails, an error
+        is raised and nothing is split.
+        """
+        salary = plan.salary
+        arrived_value = salary.topf.geldort_values.get(
+            salary.geldort.identifier, Value(Decimal(0))
+        )
+        allocated_value = plan.get_allocated_value()
+        remainder = Value(arrived_value.number - allocated_value.number)
+        if remainder.is_negative:
+            raise SalaryNotSufficientError(arrived_value.number, allocated_value.number)
+        shares = [(part.topf, part.get_value()) for part in plan.allocation]
+        shares.append((plan.remainder_topf, remainder))
+        check_toepfe_are_active((salary.topf, *(topf for topf, _ in shares)))
+        # Create all transfers first: if one is invalid, none has taken effect.
+        transfers = [
+            TopfTransfer(
+                self._config,
+                value,
+                transaction_date,
+                source=salary.topf,
+                target=topf,
+                geldort=salary.geldort,
+            )
+            for topf, value in shares
+            if not value.is_zero
+        ]
+        for transfer in transfers:
+            self._apply_topf_transfer(transfer)
+
+    def _apply_topf_transfer(self, transfer: TopfTransfer) -> None:
+        """Move the money of a transfer from its source to its target and keep it."""
+        transfer.source.add_geldort_value(
+            transfer.geldort, Value(-transfer.value.number)
+        )
+        transfer.target.add_geldort_value(transfer.geldort, transfer.value)
         self._topf_transfers.append(transfer)
 
     def _check_is_unconfirmed(self, auszug: Auszug) -> None:
@@ -248,6 +292,13 @@ class Management:
                 split_of=transaction,
             )
             self._topf_transfers.append(split)
+
+
+def check_toepfe_are_active(toepfe: tuple[Topf, ...]) -> None:
+    """Raise an error if one of these Töpfe is aufgelöst."""
+    for topf in toepfe:
+        if not topf.is_active:
+            raise TopfAlreadyAufgeloestError(topf.name)
 
 
 def check_entries(auszug: Auszug) -> None:

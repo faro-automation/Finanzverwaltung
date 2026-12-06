@@ -112,6 +112,16 @@ class SalaryAllocationExceedsSalaryError(FinanceError):
         )
 
 
+class SalaryNotSufficientError(FinanceError):
+    """Raised when the salary that arrived does not cover all planned parts."""
+
+    def __init__(self, arrived: Decimal, allocated: Decimal) -> None:
+        super().__init__(
+            f"The salary Topf holds {arrived}, but the salary parts add up to "
+            f"{allocated}; {allocated - arrived} is missing"
+        )
+
+
 class SalaryPartNotFoundError(FinanceError):
     """Raised when a SalaryPlan has no part for the given Topf."""
 
