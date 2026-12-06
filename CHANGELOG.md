@@ -33,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Töpfe of the user, with its own `UserConfig`
 - `is_value_zero()` on `Topf` and `Geldort` to check beforehand whether they can
   be aufgelöst or closed, and `Value.is_zero`
+- `Auszug` with `AuszugEntry` lines and their split into Töpfe (`EntryPart`);
+  an Auszug whose start value plus lines does not give its end value is rejected
 
 ### Changed
 

@@ -128,6 +128,22 @@ class SplitSourceMismatchError(FinanceError):
         )
 
 
+class AuszugValuesDoNotAddUpError(FinanceError):
+    """Raised when start value plus entries of an Auszug do not give its end value.
+
+    This usually means the Auszug was read in wrongly.
+    """
+
+    def __init__(
+        self, start_number: Decimal, entries_number: Decimal, end_number: Decimal
+    ) -> None:
+        super().__init__(
+            f"Start value {start_number} plus entries {entries_number} give "
+            f"{start_number + entries_number}, not the end value {end_number}; "
+            "check whether the Auszug was read in correctly"
+        )
+
+
 class SplitGeldortMismatchError(FinanceError):
     """Raised when a split is not on the Geldort of its RealTransaction."""
 
