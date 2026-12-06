@@ -43,6 +43,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Management.close_geldort` closes a Geldort only if no Topf has a value there,
   no Auszug is unconfirmed and it is not the main Geldort of an active Topf
 - `Topf.change_main_geldort` sets another main Geldort
+- `Management.transfer_between_toepfe` moves money between Töpfe right away;
+  the source Topf may become negative
 
 ### Changed
 

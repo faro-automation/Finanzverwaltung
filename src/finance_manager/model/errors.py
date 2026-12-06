@@ -44,7 +44,7 @@ class TopfValueNotZeroError(FinanceError):
 
 
 class TopfAlreadyAufgeloestError(FinanceError):
-    """Raised when dissolving a Topf that is already aufgelöst."""
+    """Raised when dissolving or using a Topf that is already aufgelöst."""
 
     def __init__(self, topf_name: str) -> None:
         super().__init__(f"Topf '{topf_name}' is already aufgelöst")

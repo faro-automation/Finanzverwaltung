@@ -1,5 +1,6 @@
 """Management: keeping all Geldorte, Töpfe and unconfirmed Auszüge of the user."""
 
+from datetime import date
 from decimal import Decimal
 
 from finance_manager.model.auszug import Auszug, AuszugEntry
@@ -14,6 +15,7 @@ from finance_manager.model.errors import (
     GeldortNotAtStartValueError,
     GeldortStillMainGeldortError,
     GeldortStillUsedByToepfeError,
+    TopfAlreadyAufgeloestError,
     UnconfirmedAuszugExistsError,
 )
 from finance_manager.model.geldort import (
@@ -36,7 +38,7 @@ class Management:
     Topf names. Storing the data permanently is not part of this class.
 
     It also keeps every added Auszug until it is confirmed or discarded, and
-    all transactions that come from confirmed Auszüge.
+    all transactions that took effect.
     """
 
     def __init__(self) -> None:
@@ -190,6 +192,29 @@ class Management:
             (entry.value.number for entry in auszug.entries), Decimal(0)
         )
         return toepfe_number + entries_number == auszug.end_value.number
+
+    def transfer_between_toepfe(
+        self,
+        value: Value,
+        transaction_date: date,
+        source: Topf,
+        target: Topf,
+        geldort: Geldort,
+    ) -> None:
+        """Move money from one Topf to another at the same Geldort, right away.
+
+        The value of the Geldort stays the same. The source may become
+        negative: that is how the user borrows from a Topf.
+        """
+        for topf in (source, target):
+            if not topf.is_active:
+                raise TopfAlreadyAufgeloestError(topf.name)
+        transfer = TopfTransfer(
+            self._config, value, transaction_date, source, target, geldort
+        )
+        source.add_geldort_value(geldort, Value(-value.number))
+        target.add_geldort_value(geldort, value)
+        self._topf_transfers.append(transfer)
 
     def _check_is_unconfirmed(self, auszug: Auszug) -> None:
         """Raise an error if this Auszug is not waiting for confirmation."""
