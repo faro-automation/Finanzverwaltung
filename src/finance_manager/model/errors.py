@@ -144,6 +144,41 @@ class AuszugValuesDoNotAddUpError(FinanceError):
         )
 
 
+class GeldortNotAtStartValueError(FinanceError):
+    """Raised when adding an Auszug that does not start at its Geldort's value."""
+
+    def __init__(
+        self, identifier: str, actual_number: Decimal, start_number: Decimal
+    ) -> None:
+        super().__init__(
+            f"Geldort '{identifier}' has a value of {actual_number}, but the "
+            f"Auszug starts at {start_number}"
+        )
+
+
+class UnconfirmedAuszugExistsError(FinanceError):
+    """Raised when adding an Auszug while its Geldort still has an unconfirmed one."""
+
+    def __init__(self, geldort_identifier: str) -> None:
+        super().__init__(
+            f"Geldort '{geldort_identifier}' already has an unconfirmed Auszug; "
+            "confirm or discard it first"
+        )
+
+
+class AuszugNotUnconfirmedError(FinanceError):
+    """Raised when an Auszug is not among the unconfirmed ones.
+
+    It was never added, already discarded or already confirmed.
+    """
+
+    def __init__(self, geldort_identifier: str) -> None:
+        super().__init__(
+            f"This Auszug of Geldort '{geldort_identifier}' is not waiting "
+            "for confirmation"
+        )
+
+
 class SplitGeldortMismatchError(FinanceError):
     """Raised when a split is not on the Geldort of its RealTransaction."""
 

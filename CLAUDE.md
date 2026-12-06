@@ -65,7 +65,7 @@ Alle Klassen liegen in `src/finance_manager/model/`.
 
 - `src/finance_manager/`: der gesamte Quellcode des Projekts.
   - `model/`: das Datenmodell, ohne Abhängigkeit zu Speicherung oder Oberfläche.
-  - `logic/`: die Fachlogik auf dem Modell. `Management` (`management.py`) legt alle Geldorte und Töpfe eines Nutzers an und hält sie, mit eigener `UserConfig`.
+  - `logic/`: die Fachlogik auf dem Modell. `Management` (`management.py`) legt alle Geldorte und Töpfe eines Nutzers an und hält sie, mit eigener `UserConfig`. Es nimmt Auszüge auf (`add_auszug`, nur wenn der Geldort den Startwert und noch keinen unbestätigten Auszug hat) und hält sie unbestätigt, bis sie bestätigt oder verworfen (`discard_auszug`) werden.
 - `tests/`: alle Tests (pytest), gleich gegliedert wie `src/finance_manager/`.
 - `.github/`: CI-Workflow und Vorlage für Pull Requests.
 - `data/`: lokale Daten des Programms. Der Inhalt ist per `.gitignore` ausgeschlossen, nur `data/.gitkeep` ist versioniert. Hier liegen persönliche Finanzdaten: **niemals committen** und keine echten Daten in Code, Tests oder Beispielen verwenden.

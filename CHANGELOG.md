@@ -35,6 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   be aufgelöst or closed, and `Value.is_zero`
 - `Auszug` with `AuszugEntry` lines and their split into Töpfe (`EntryPart`);
   an Auszug whose start value plus lines does not give its end value is rejected
+- `Management` keeps unconfirmed Auszüge: `add_auszug` (only if the Geldort is
+  at the start value and has no other unconfirmed Auszug), `discard_auszug`,
+  `has_unconfirmed_auszug` and `get_unconfirmed_auszuege`
 
 ### Changed
 
