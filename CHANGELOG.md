@@ -54,6 +54,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   refuses files from a newer program version
 - `save_management` and `load_management` store the `UserConfig`, all Geldorte
   and all Töpfe in the database and rebuild them with `restore(...)`
+- `save_management` and `load_management` also store all real transactions and
+  Topf transfers
 
 ### Changed
 

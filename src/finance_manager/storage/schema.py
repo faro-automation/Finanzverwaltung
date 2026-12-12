@@ -1,7 +1,8 @@
 """The table layout of the database, for SCHEMA_VERSION 1.
 
 Values are stored as text, never as floating point numbers, together with
-the name of their Currency. Months are stored as year and month number.
+the name of their Currency. Months are stored as year and month number,
+dates as ISO text, e.g. 2026-03-14.
 """
 
 SCHEMA = """
@@ -56,10 +57,32 @@ CREATE TABLE IF NOT EXISTS topf_geldort_value (
     currency TEXT NOT NULL,
     PRIMARY KEY (topf, geldort)
 );
+CREATE TABLE IF NOT EXISTS real_transaction (
+    identifier TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    currency TEXT NOT NULL,
+    transaction_date TEXT NOT NULL,
+    geldort TEXT NOT NULL REFERENCES geldort (identifier),
+    statement_text TEXT NOT NULL,
+    mark TEXT,
+    topf TEXT REFERENCES topf (first_name)
+);
+CREATE TABLE IF NOT EXISTS topf_transfer (
+    identifier TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    currency TEXT NOT NULL,
+    transaction_date TEXT NOT NULL,
+    source TEXT NOT NULL REFERENCES topf (first_name),
+    target TEXT NOT NULL REFERENCES topf (first_name),
+    geldort TEXT NOT NULL REFERENCES geldort (identifier),
+    split_of TEXT REFERENCES real_transaction (identifier)
+);
 """
 
 # Child tables come first, so deleting in this order never breaks a reference.
 TABLES_IN_DELETE_ORDER = (
+    "topf_transfer",
+    "real_transaction",
     "topf_geldort_value",
     "topf_rename",
     "topf",

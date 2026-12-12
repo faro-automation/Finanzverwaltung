@@ -1,6 +1,7 @@
 """Saving the whole Management into the database and loading it back."""
 
 import sqlite3
+from datetime import date
 from decimal import Decimal
 
 from finance_manager.logic.management import Management
@@ -16,6 +17,11 @@ from finance_manager.model.geldort import (
 from finance_manager.model.money import Currency, Value
 from finance_manager.model.month import Month
 from finance_manager.model.topf import Topf, TopfStatus
+from finance_manager.model.transaction import (
+    RealTransaction,
+    TopfTransfer,
+    TransactionMark,
+)
 from finance_manager.storage.database import Database
 from finance_manager.storage.schema import TABLES_IN_DELETE_ORDER
 
@@ -40,6 +46,10 @@ def save_management(database: Database, management: Management) -> None:
             save_geldort(connection, geldort)
         for topf in management.toepfe:
             save_topf(connection, topf)
+        for transaction in management.real_transactions:
+            save_real_transaction(connection, transaction)
+        for transfer in management.topf_transfers:
+            save_topf_transfer(connection, transfer)
 
 
 def load_management(database: Database) -> Management:
@@ -48,7 +58,29 @@ def load_management(database: Database) -> Management:
     geldorte = load_geldorte(connection)
     geldorte_by_identifier = {geldort.identifier: geldort for geldort in geldorte}
     toepfe = load_toepfe(connection, geldorte_by_identifier)
-    return Management.restore(load_config(connection), geldorte, toepfe)
+    toepfe_by_first_name = {topf.first_name: topf for topf in toepfe}
+    real_transactions = load_real_transactions(
+        connection, geldorte_by_identifier, toepfe_by_first_name
+    )
+    topf_transfers = load_topf_transfers(
+        connection,
+        geldorte_by_identifier,
+        toepfe_by_first_name,
+        {transaction.identifier: transaction for transaction in real_transactions},
+    )
+    return Management.restore(
+        load_config(connection), geldorte, toepfe, real_transactions, topf_transfers
+    )
+
+
+def get_value_columns(value: Value) -> tuple[str, str]:
+    """Return number and Currency name of a Value, as they are stored."""
+    return (str(value.number), value.currency.name)
+
+
+def restore_value(number: str, currency: str) -> Value:
+    """Rebuild a Value from its stored number and Currency name."""
+    return Value(Decimal(number), Currency[currency])
 
 
 def save_config(connection: sqlite3.Connection, config: UserConfig) -> None:
@@ -101,7 +133,6 @@ def save_geldort(connection: sqlite3.Connection, geldort: Geldort) -> None:
     """Write one Geldort with its kind, value and status."""
     bank = geldort.bank if isinstance(geldort, Bankkonto) else None
     kontoart = geldort.kontoart.value if isinstance(geldort, Bankkonto) else None
-    value = geldort.get_actual_value()
     connection.execute(
         "INSERT INTO geldort VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         (
@@ -110,8 +141,7 @@ def save_geldort(connection: sqlite3.Connection, geldort: Geldort) -> None:
             geldort.name,
             bank,
             kontoart,
-            str(value.number),
-            value.currency.name,
+            *get_value_columns(geldort.get_actual_value()),
             geldort.status.value,
         ),
     )
@@ -139,7 +169,7 @@ def load_geldorte(connection: sqlite3.Connection) -> tuple[Geldort, ...]:
 def restore_geldort(row: tuple[str, str, str, str, str, str, str, str]) -> Geldort:
     """Rebuild one Geldort as the class its kind names."""
     identifier, kind, name, bank, kontoart, number, currency, status = row
-    value = Value(Decimal(number), Currency[currency])
+    value = restore_value(number, currency)
     geldort_status = GeldortStatus(status)
     geldort: Geldort
     if kind == BANKKONTO_KIND:
@@ -169,7 +199,7 @@ def save_topf(connection: sqlite3.Connection, topf: Topf) -> None:
     connection.executemany(
         "INSERT INTO topf_geldort_value VALUES (?, ?, ?, ?)",
         [
-            (topf.first_name, identifier, str(value.number), value.currency.name)
+            (topf.first_name, identifier, *get_value_columns(value))
             for identifier, value in topf.geldort_values.items()
         ],
     )
@@ -215,6 +245,110 @@ def load_geldort_values(
         (first_name,),
     )
     return {
-        identifier: Value(Decimal(number), Currency[currency])
+        identifier: restore_value(number, currency)
         for identifier, number, currency in rows
     }
+
+
+def save_real_transaction(
+    connection: sqlite3.Connection, transaction: RealTransaction
+) -> None:
+    """Write one RealTransaction; mark and Topf may be missing."""
+    mark = transaction.get_mark()
+    topf = transaction.topf
+    connection.execute(
+        "INSERT INTO real_transaction VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            transaction.identifier,
+            *get_value_columns(transaction.value),
+            transaction.transaction_date.isoformat(),
+            transaction.geldort.identifier,
+            transaction.statement_text,
+            mark.value if mark is not None else None,
+            topf.first_name if topf is not None else None,
+        ),
+    )
+
+
+def load_real_transactions(
+    connection: sqlite3.Connection,
+    geldorte_by_identifier: dict[str, Geldort],
+    toepfe_by_first_name: dict[str, Topf],
+) -> tuple[RealTransaction, ...]:
+    """Read all RealTransactions in the order they took effect."""
+    rows = connection.execute(
+        "SELECT identifier, value, currency, transaction_date, geldort, "
+        "statement_text, mark, topf FROM real_transaction ORDER BY rowid"
+    )
+    return tuple(
+        RealTransaction.restore(
+            identifier,
+            restore_value(number, currency),
+            date.fromisoformat(transaction_date),
+            geldorte_by_identifier[geldort],
+            statement_text,
+            TransactionMark(mark) if mark is not None else None,
+            toepfe_by_first_name[topf] if topf is not None else None,
+        )
+        for (
+            identifier,
+            number,
+            currency,
+            transaction_date,
+            geldort,
+            statement_text,
+            mark,
+            topf,
+        ) in rows
+    )
+
+
+def save_topf_transfer(connection: sqlite3.Connection, transfer: TopfTransfer) -> None:
+    """Write one TopfTransfer; split_of is missing for a plain transfer."""
+    split_of = transfer.split_of
+    connection.execute(
+        "INSERT INTO topf_transfer VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            transfer.identifier,
+            *get_value_columns(transfer.value),
+            transfer.transaction_date.isoformat(),
+            transfer.source.first_name,
+            transfer.target.first_name,
+            transfer.geldort.identifier,
+            split_of.identifier if split_of is not None else None,
+        ),
+    )
+
+
+def load_topf_transfers(
+    connection: sqlite3.Connection,
+    geldorte_by_identifier: dict[str, Geldort],
+    toepfe_by_first_name: dict[str, Topf],
+    transactions_by_identifier: dict[str, RealTransaction],
+) -> tuple[TopfTransfer, ...]:
+    """Read all TopfTransfers in the order they took effect."""
+    rows = connection.execute(
+        "SELECT identifier, value, currency, transaction_date, source, target, "
+        "geldort, split_of FROM topf_transfer ORDER BY rowid"
+    )
+    return tuple(
+        TopfTransfer.restore(
+            identifier,
+            restore_value(number, currency),
+            date.fromisoformat(transaction_date),
+            toepfe_by_first_name[source],
+            toepfe_by_first_name[target],
+            geldorte_by_identifier[geldort],
+            transactions_by_identifier[split_of] if split_of is not None else None,
+        )
+        for (
+            identifier,
+            number,
+            currency,
+            transaction_date,
+            source,
+            target,
+            geldort,
+            split_of,
+        ) in rows
+    )

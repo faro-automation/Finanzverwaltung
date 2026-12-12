@@ -62,12 +62,16 @@ class Management:
         config: UserConfig,
         geldorte: tuple[Geldort, ...],
         toepfe: tuple[Topf, ...],
+        real_transactions: tuple[RealTransaction, ...],
+        topf_transfers: tuple[TopfTransfer, ...],
     ) -> Self:
-        """Rebuild a stored Management from its UserConfig, Geldorte and Töpfe."""
+        """Rebuild a stored Management with everything that took effect."""
         management = cls()
         management._config = config
         management._geldorte = list(geldorte)
         management._toepfe = list(toepfe)
+        management._real_transactions = list(real_transactions)
+        management._topf_transfers = list(topf_transfers)
         return management
 
     @property
