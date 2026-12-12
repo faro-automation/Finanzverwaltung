@@ -130,8 +130,9 @@ class TopfTransfer(Transaction):
 
     split_of links the transfer to the RealTransaction it splits, e.g. the part
     of a shopping trip that belongs to another Topf. Such a part counts as an
-    expense of the target Topf. A split must start from the Topf and Geldort
-    of that RealTransaction. Without split_of, the transfer only moves saved
+    expense of the target Topf: for an outgoing RealTransaction the source gets
+    the value back and the target pays it. A split must start from the Topf and
+    Geldort of that RealTransaction. Without split_of, the transfer only moves saved
     money between Töpfe.
     """
 

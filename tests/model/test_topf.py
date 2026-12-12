@@ -104,6 +104,27 @@ def test_geldort_with_zero_is_not_kept_when_creating_topf() -> None:
     assert topf.geldort_values == {SCHUBLADE.identifier: euro("5.00")}
 
 
+def test_new_topf_value_is_zero() -> None:
+    topf = make_topf()
+
+    assert topf.is_value_zero()
+
+
+def test_topf_value_is_zero_when_geldort_values_add_up_to_zero() -> None:
+    topf = make_topf(
+        {SPARBUCH.identifier: euro("50.00"), SCHUBLADE.identifier: euro("-50.00")}
+    )
+
+    assert topf.is_value_zero()
+
+
+@pytest.mark.parametrize("number", ["250.00", "-30.00"])
+def test_topf_value_other_than_zero_is_not_zero(number: str) -> None:
+    topf = make_topf({SPARBUCH.identifier: euro(number)})
+
+    assert not topf.is_value_zero()
+
+
 def test_aufgeloester_topf_is_no_longer_active() -> None:
     topf = make_topf()
 
@@ -206,3 +227,12 @@ def test_old_name_stays_reserved_after_rename() -> None:
 
     with pytest.raises(DuplicateTopfNameError):
         Topf(config, "Urlaub", main_geldort=SPARBUCH)
+
+
+def test_changing_the_main_geldort_moves_no_money() -> None:
+    topf = make_topf({SPARBUCH.identifier: euro("10.00")})
+
+    topf.change_main_geldort(SCHUBLADE)
+
+    assert topf.main_geldort is SCHUBLADE
+    assert topf.geldort_values == {SPARBUCH.identifier: euro("10.00")}

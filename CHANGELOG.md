@@ -29,6 +29,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `SalaryPlan` with `Salary`, remainder Topf, valid-from month and an allocation
     of `SalaryPart`s made of named `SalaryPartItem`s; every change is checked so
     that the allocation never exceeds the salary
+- `Management` in `finance_manager.logic`: creates and keeps all Geldorte and
+  Töpfe of the user, with its own `UserConfig`
+- `is_value_zero()` on `Topf` and `Geldort` to check beforehand whether they can
+  be aufgelöst or closed, and `Value.is_zero`
+- `Auszug` with `AuszugEntry` lines and their split into Töpfe (`EntryPart`);
+  an Auszug whose start value plus lines does not give its end value is rejected
+- `Management` keeps unconfirmed Auszüge: `add_auszug` (only if the Geldort is
+  at the start value and has no other unconfirmed Auszug), `discard_auszug`,
+  `has_unconfirmed_auszug` and `get_unconfirmed_auszuege`
+- `Management.confirm_auszug` checks an Auszug and its split into Töpfe, then
+  records its transactions and updates the Geldort and the Töpfe
+- `Management.close_geldort` closes a Geldort only if no Topf has a value there,
+  no Auszug is unconfirmed and it is not the main Geldort of an active Topf
+- `Topf.change_main_geldort` sets another main Geldort
+- `Management.transfer_between_toepfe` moves money between Töpfe right away;
+  the source Topf may become negative
+- `Management` keeps all salary plans: `add_salary_plan` (one per starting month),
+  `change_salary_plan_start` and `get_salary_plan` for the plan valid in a month
+- `Management.split_salary` splits the salary that actually arrived into the
+  Töpfe of the `SalaryPlan` valid in the given month; the remainder Topf gets the rest, and nothing is
+  split if the money does not cover all parts
 
 ### Changed
 

@@ -21,3 +21,7 @@ class Month:
     def __post_init__(self) -> None:
         if not JANUARY <= self.number <= DECEMBER:
             raise InvalidMonthError(self.number)
+
+    def __str__(self) -> str:
+        """Return year and number, e.g. "2027-01"."""
+        return f"{self.year}-{self.number:02d}"

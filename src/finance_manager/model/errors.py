@@ -44,7 +44,7 @@ class TopfValueNotZeroError(FinanceError):
 
 
 class TopfAlreadyAufgeloestError(FinanceError):
-    """Raised when dissolving a Topf that is already aufgelöst."""
+    """Raised when dissolving or using a Topf that is already aufgelöst."""
 
     def __init__(self, topf_name: str) -> None:
         super().__init__(f"Topf '{topf_name}' is already aufgelöst")
@@ -57,6 +57,26 @@ class GeldortValueNotZeroError(FinanceError):
         super().__init__(
             f"Geldort '{identifier}' still has a value of {number}; "
             "it can only be closed at zero"
+        )
+
+
+class GeldortStillUsedByToepfeError(FinanceError):
+    """Raised when closing a Geldort where Töpfe still have a value."""
+
+    def __init__(self, identifier: str, topf_names: tuple[str, ...]) -> None:
+        super().__init__(
+            f"These Töpfe still have a value at Geldort '{identifier}': "
+            + ", ".join(topf_names)
+        )
+
+
+class GeldortStillMainGeldortError(FinanceError):
+    """Raised when closing a Geldort that is the main Geldort of active Töpfe."""
+
+    def __init__(self, identifier: str, topf_names: tuple[str, ...]) -> None:
+        super().__init__(
+            f"Geldort '{identifier}' is still the main Geldort of these Töpfe; "
+            "dissolve them or change their main Geldort first: " + ", ".join(topf_names)
         )
 
 
@@ -92,6 +112,30 @@ class SalaryAllocationExceedsSalaryError(FinanceError):
         )
 
 
+class SalaryNotSufficientError(FinanceError):
+    """Raised when the salary that arrived does not cover all planned parts."""
+
+    def __init__(self, arrived: Decimal, allocated: Decimal) -> None:
+        super().__init__(
+            f"The salary Topf holds {arrived}, but the salary parts add up to "
+            f"{allocated}; {allocated - arrived} is missing"
+        )
+
+
+class DuplicateSalaryPlanError(FinanceError):
+    """Raised when adding a second SalaryPlan that starts in the same month."""
+
+    def __init__(self, month: str) -> None:
+        super().__init__(f"There is already a salary plan valid from {month} on")
+
+
+class SalaryPlanNotFoundError(FinanceError):
+    """Raised when no SalaryPlan is valid yet in the given month."""
+
+    def __init__(self, month: str) -> None:
+        super().__init__(f"There is no salary plan for {month}")
+
+
 class SalaryPartNotFoundError(FinanceError):
     """Raised when a SalaryPlan has no part for the given Topf."""
 
@@ -125,6 +169,109 @@ class SplitSourceMismatchError(FinanceError):
         super().__init__(
             f"A split of transaction {transaction_identifier} must start from "
             f"its Topf, not from '{source_name}'"
+        )
+
+
+class AuszugValuesDoNotAddUpError(FinanceError):
+    """Raised when start value plus entries of an Auszug do not give its end value.
+
+    This usually means the Auszug was read in wrongly.
+    """
+
+    def __init__(
+        self, start_number: Decimal, entries_number: Decimal, end_number: Decimal
+    ) -> None:
+        super().__init__(
+            f"Start value {start_number} plus entries {entries_number} give "
+            f"{start_number + entries_number}, not the end value {end_number}; "
+            "check whether the Auszug was read in correctly"
+        )
+
+
+class GeldortNotAtStartValueError(FinanceError):
+    """Raised when adding an Auszug that does not start at its Geldort's value."""
+
+    def __init__(
+        self, identifier: str, actual_number: Decimal, start_number: Decimal
+    ) -> None:
+        super().__init__(
+            f"Geldort '{identifier}' has a value of {actual_number}, but the "
+            f"Auszug starts at {start_number}"
+        )
+
+
+class UnconfirmedAuszugExistsError(FinanceError):
+    """Raised when a Geldort still has an unconfirmed Auszug.
+
+    Until then, no other Auszug can be added and the Geldort cannot be closed.
+    """
+
+    def __init__(self, geldort_identifier: str) -> None:
+        super().__init__(
+            f"Geldort '{geldort_identifier}' already has an unconfirmed Auszug; "
+            "confirm or discard it first"
+        )
+
+
+class AuszugNotUnconfirmedError(FinanceError):
+    """Raised when an Auszug is not among the unconfirmed ones.
+
+    It was never added, already discarded or already confirmed.
+    """
+
+    def __init__(self, geldort_identifier: str) -> None:
+        super().__init__(
+            f"This Auszug of Geldort '{geldort_identifier}' is not waiting "
+            "for confirmation"
+        )
+
+
+class AuszugEntryNotFullyAssignedError(FinanceError):
+    """Raised when the parts of some Auszug lines do not add up to their value."""
+
+    def __init__(self, statement_texts: tuple[str, ...]) -> None:
+        super().__init__(
+            "These lines are not fully assigned to Töpfe: " + ", ".join(statement_texts)
+        )
+
+
+class DuplicateTopfInAuszugEntryError(FinanceError):
+    """Raised when some Auszug lines have several parts for the same Topf."""
+
+    def __init__(self, statement_texts: tuple[str, ...]) -> None:
+        super().__init__(
+            "These lines contain the same Topf more than once: "
+            + ", ".join(statement_texts)
+        )
+
+
+class EntryPartDirectionMismatchError(FinanceError):
+    """Raised when parts of some Auszug lines are zero or have the wrong sign."""
+
+    def __init__(self, statement_texts: tuple[str, ...]) -> None:
+        super().__init__(
+            "These lines have parts that are zero or have the opposite sign: "
+            + ", ".join(statement_texts)
+        )
+
+
+class AufgeloesterTopfInAuszugEntryError(FinanceError):
+    """Raised when some Auszug lines are assigned to an aufgelöster Topf."""
+
+    def __init__(self, statement_texts: tuple[str, ...]) -> None:
+        super().__init__(
+            "These lines are assigned to an aufgelöster Topf: "
+            + ", ".join(statement_texts)
+        )
+
+
+class BilanzNotBalancedError(FinanceError):
+    """Raised when the Töpfe at a Geldort would not match the end of its Auszug."""
+
+    def __init__(self, geldort_identifier: str, end_number: Decimal) -> None:
+        super().__init__(
+            f"The Töpfe at Geldort '{geldort_identifier}' would not add up to "
+            f"the end value {end_number} of the Auszug"
         )
 
 

@@ -39,6 +39,8 @@ Alle Klassen liegen in `src/finance_manager/model/`.
 | Reale Buchung | `RealTransaction` | Bewegung auf einem Geldort, z. B. eine Zeile im Kontoauszug. Vorzeichen bestimmt `direction` (`INCOMING`/`OUTGOING`); dazu `statement_text`, Markierung `get_mark()` und genau ein `topf` (oder noch keiner, z. B. nach dem Import), gesetzt mit `assign_topf()`. Muss eine Buchung aufgeteilt werden, kommt sie in einen Topf, und die Teile werden per `TopfTransfer` weitergebucht. |
 | Topfumbuchung | `TopfTransfer` | Interne Umbuchung von `source`- zu `target`-Topf am selben `geldort`; Wert immer positiv. Mit `split_of` ist sie die Aufteilung einer realen Buchung (zählt als Ausgabe des Zieltopfs) und muss vom Topf und Geldort dieser Buchung ausgehen; ohne `split_of` ein Umschichten von Erspartem. Die Verknüpfung steht nur an der Umbuchung, nicht zusätzlich an der Buchung. |
 | Auslage, Rückzahlung | `Auslage`, `TransactionMark.AUSLAGE`/`.RUECKZAHLUNG` | Auslage für andere mit erwarteter Anzahl Rückzahlungen (`expected_rueckzahlung_amount`, Standard 1). Beträge werden bewusst nicht verglichen. |
+| Auszug | `Auszug` (`auszug.py`) | Kontoauszug eines Geldorts mit `start_value`, `end_value` und allen Zeilen, eingelesen oder (bei Bargeld, Gutscheinen) von Hand angelegt. Prüft beim Anlegen: Startwert plus Zeilen ergibt den Endwert, sonst `AuszugValuesDoNotAddUpError` (falsch eingelesen). Erst nach dem Bestätigen werden die Zeilen wirksam. |
+| Auszugszeile, Teil | `AuszugEntry`, `EntryPart` | Zeile eines Auszugs, bevor sie eine `RealTransaction` wird. Ihre `parts` teilen den Wert auf Töpfe auf (z. B. Lebensmittel + Drogerie), änderbar mit `replace_parts()`; `is_fully_assigned`, wenn die Teile genau den Wert ergeben. |
 | Gehalt | `Salary` (`salary.py`) | Geplantes Gehalt: `value`, `geldort` (wo es eingeht) und `topf` (Gehaltstopf, hält das Gehalt bis zur Aufteilung). |
 | Gehaltsplan | `SalaryPlan` | Gehalt, Resttopf (`remainder_topf`), gültig ab Monat (`valid_from`) und Aufteilung (`allocation`). Kein Enddatum: ein Plan gilt bis zum nächsten. |
 | Gehaltsteil, Posten | `SalaryPart`, `SalaryPartItem` | Teil des Gehalts für einen Topf an einem Geldort, bestehend aus benannten Posten (z. B. Versicherungen = KFZ + Haftpflicht + …). |
@@ -50,7 +52,7 @@ Alle Klassen liegen in `src/finance_manager/model/`.
   - Reale Buchung: Jahr, Monat und je Monat hochzählende Zahl: `2026_03_0042`.
   - Topfumbuchung: Jahr, Monat, Name des Quelltopfs und je Monat und Quelltopf hochzählende Zahl: `2026_03_Urlaub_0002`.
   - Topf: der vom Nutzer gewählte Name, eindeutig pro Nutzer. Umbenennen geht ab einem Monat (`rename`); `get_name(month)` liefert den damals gültigen Namen. Alte Namen bleiben reserviert.
-- Geldorte werden nie gelöscht, nur geschlossen, und nur bei Wert 0. Töpfe werden nur bei Wert 0 aufgelöst.
+- Geldorte werden nie gelöscht, nur geschlossen, und nur bei Wert 0. Geschlossen wird über `Management.close_geldort`: Dort darf auch kein Topf mehr einen Wert haben, kein Auszug unbestätigt sein, und er darf nicht Hauptgeldort eines aktiven Topfs sein. Im letzten Fall fragt später die Oberfläche, ob der Topf aufgelöst wird oder einen anderen Hauptgeldort bekommt (`change_main_geldort`). Töpfe werden nur bei Wert 0 aufgelöst.
 - Im Topf fällt ein Geldort weg, sobald sein Wert 0 erreicht; derselbe Geldort steht nie doppelt drin.
 - Die Gehaltsteile dürfen zusammen nie mehr als das Gehalt ergeben. Jede Änderung am `SalaryPlan` wird vorher geprüft und bei Verstoß mit Fehler abgelehnt.
 - **Nur vorbereitende Felder** (z. B. `Currency.exchange_rate`) werden mit `None` initialisiert, bis es eine echte Verwendung gibt.
@@ -63,6 +65,7 @@ Alle Klassen liegen in `src/finance_manager/model/`.
 
 - `src/finance_manager/`: der gesamte Quellcode des Projekts.
   - `model/`: das Datenmodell, ohne Abhängigkeit zu Speicherung oder Oberfläche.
+  - `logic/`: die Fachlogik auf dem Modell. `Management` (`management.py`) legt alle Geldorte und Töpfe eines Nutzers an und hält sie, mit eigener `UserConfig`. Es nimmt Auszüge auf (`add_auszug`, nur wenn der Geldort den Startwert und noch keinen unbestätigten Auszug hat) und hält sie unbestätigt, bis sie bestätigt oder verworfen (`discard_auszug`) werden. `confirm_auszug` prüft erst alles (jede Zeile vollständig aufgeteilt, jeder Topf nur einmal je Zeile, Teile mit demselben Vorzeichen wie die Zeile, kein aufgelöster Topf, Summe der Töpfe am Geldort passt zum Endwert) und macht dann alle Zeilen wirksam: erster Teil als `RealTransaction`, weitere als `TopfTransfer` mit `split_of`. Schlägt eine Prüfung fehl, ändert sich nichts. `transfer_between_toepfe` bucht von Hand zwischen aktiven Töpfen um, sofort wirksam; der Quelltopf darf ins Minus gehen (Topf beleihen). `add_salary_plan` merkt sich Gehaltspläne (nur einer je Startmonat, es gibt ein Gehalt), `change_salary_plan_start` ändert den Startmonat mit derselben Prüfung, `get_salary_plan(month)` liefert den im Monat gültigen. `split_salary` teilt auf Auslösen des Nutzers nach dem Plan des angegebenen Monats (für den das Gehalt gedacht ist) das tatsächlich eingegangene Gehalt auf (alles, was der Gehaltstopf am Geldort des Gehalts hat): jeder Topf bekommt seinen geplanten Anteil, der Resttopf den Rest. Das Geld bleibt am Geldort des Gehalts; Daueraufträge kommen über die Auszüge. Reicht das Geld nicht für alle Anteile, wird nichts aufgeteilt (`SalaryNotSufficientError`).
 - `tests/`: alle Tests (pytest), gleich gegliedert wie `src/finance_manager/`.
 - `.github/`: CI-Workflow und Vorlage für Pull Requests.
 - `data/`: lokale Daten des Programms. Der Inhalt ist per `.gitignore` ausgeschlossen, nur `data/.gitkeep` ist versioniert. Hier liegen persönliche Finanzdaten: **niemals committen** und keine echten Daten in Code, Tests oder Beispielen verwenden.
@@ -169,7 +172,7 @@ Wir programmieren nach den Prinzipien von Clean Code. Lesbarkeit und Verständli
 - Eine Funktion erledigt genau eine Aufgabe und ist kurz.
 - Keine feste Obergrenze für Parameter. Gehören mehrere Werte fachlich zusammen, wird daraus ein eigenes Objekt (z. B. `Salary` aus Wert, Geldort und Topf).
 - Keine versteckten Seiteneffekte: Eine Funktion tut, was ihr Name verspricht, und nichts darüber hinaus.
-- Abfragen und Befehle trennen: Eine Funktion ändert entweder einen Zustand oder liefert einen Wert, nicht beides.
+- Abfragen und Befehle trennen: Eine Funktion ändert entweder einen Zustand oder liefert einen Wert, nicht beides. Ausnahme: `create_…`-Methoden legen ein Objekt an und geben es zurück, weil man es fast immer direkt weiterbraucht.
 - Keine Flag-Parameter, die das Verhalten umschalten. Stattdessen zwei Funktionen schreiben.
 - **Single Return:** Jede Funktion hat genau ein `return`, und zwar am Ende. Keine vorzeitigen Rücksprünge; das Ergebnis wird in einer Variablen gesammelt und am Schluss zurückgegeben.
 
@@ -188,7 +191,7 @@ Wir programmieren nach den Prinzipien von Clean Code. Lesbarkeit und Verständli
 - **Zustand mit Regeln ist privat.** Attribute, für die Regeln gelten, beginnen mit `_` und werden nur über Methoden geändert, die die Regeln prüfen. Gelesen wird über Properties ohne Setter; Sammlungen werden als Tupel oder Kopie herausgegeben.
 - Solche Klassen haben ein ausgeschriebenes `__init__`. `@dataclass` (meist `frozen=True`) nur für einfache, unveränderliche Werteklassen wie `Value`, `Month`, `Salary`, `SalaryPart`.
 - Gemeinsame Ressourcen pro Nutzer (Zähler, vergebene Namen) gehören in die `UserConfig`, nie als Klassenvariable in eine Fachklasse.
-- Keine zyklischen Importe. Die Module im Modell sind geschichtet, jedes importiert nur aus den Schichten davor: `errors` → `money`, `month`, `config` → `geldort` → `topf` → `transaction`, `salary`.
+- Keine zyklischen Importe. Die Module im Modell sind geschichtet, jedes importiert nur aus den Schichten davor: `errors` → `money`, `month`, `config` → `geldort` → `topf` → `transaction`, `salary` → `auszug`.
 - Fachlogik, Datenhaltung und Benutzeroberfläche sind klar voneinander getrennt.
 - Abhängigkeiten zeigen auf Abstraktionen, nicht auf konkrete Implementierungen (Dependency Inversion), wo das die Austauschbarkeit oder Testbarkeit verbessert.
 - Komposition hat Vorrang vor Vererbung.

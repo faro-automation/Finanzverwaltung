@@ -47,3 +47,8 @@ class Value:
     def is_negative(self) -> bool:
         """Whether the Value is below zero."""
         return self.number < 0
+
+    @property
+    def is_zero(self) -> bool:
+        """Whether the Value is exactly zero."""
+        return self.number == 0

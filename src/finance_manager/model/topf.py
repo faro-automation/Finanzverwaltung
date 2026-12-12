@@ -49,7 +49,7 @@ class Topf:
         self._geldort_values = {
             identifier: value
             for identifier, value in (geldort_values or {}).items()
-            if value.number != 0
+            if not value.is_zero
         }
         self._status = TopfStatus.ACTIVE
 
@@ -93,12 +93,15 @@ class Topf:
         month of the latest rename.
         """
         if self._renames and valid_from <= self._renames[-1][0]:
-            last_month = self._renames[-1][0]
             raise TopfRenameNotAfterLastRenameError(
-                self.name, f"{last_month.year}-{last_month.number:02d}"
+                self.name, str(self._renames[-1][0])
             )
         config.register_topf_name(new_name)
         self._renames.append((valid_from, new_name))
+
+    def change_main_geldort(self, main_geldort: Geldort) -> None:
+        """Set another main Geldort. No money moves."""
+        self._main_geldort = main_geldort
 
     def add_geldort_value(self, geldort: Geldort, value: Value) -> None:
         """Add a value at a Geldort.
@@ -121,6 +124,13 @@ class Topf:
         )
         return Value(total)
 
+    def is_value_zero(self) -> bool:
+        """Whether the actual value is zero, so the Topf could be aufgelöst.
+
+        Values at several Geldorte may add up to zero, e.g. +50 € and -50 €.
+        """
+        return self.get_actual_value().is_zero
+
     def aufloesen(self) -> None:
         """Mark the Topf as aufgelöst. Its history is kept.
 
@@ -129,7 +139,6 @@ class Topf:
         """
         if not self.is_active:
             raise TopfAlreadyAufgeloestError(self.name)
-        actual_number = self.get_actual_value().number
-        if actual_number != 0:
-            raise TopfValueNotZeroError(self.name, actual_number)
+        if not self.is_value_zero():
+            raise TopfValueNotZeroError(self.name, self.get_actual_value().number)
         self._status = TopfStatus.AUFGELOEST

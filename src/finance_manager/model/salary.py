@@ -118,6 +118,14 @@ class SalaryPlan:
         """Set a new value for the salary."""
         self._commit(replace(self._salary, value=value), self._allocation)
 
+    def change_valid_from(self, valid_from: Month) -> None:
+        """Set another starting month.
+
+        For a plan kept by the Management, use its change_salary_plan_start,
+        which checks that no other plan starts in that month.
+        """
+        self._valid_from = valid_from
+
     def add_part(self, part: SalaryPart) -> None:
         """Add a part for a Topf to the allocation."""
         self._commit(self._salary, (*self._allocation, part))

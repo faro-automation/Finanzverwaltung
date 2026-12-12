@@ -1,5 +1,6 @@
-"""Domain model: money, Geldorte, Töpfe, transactions and salary plans."""
+"""Domain model: money, Geldorte, Töpfe, transactions, Auszüge and salary plans."""
 
+from finance_manager.model.auszug import Auszug, AuszugEntry, EntryPart
 from finance_manager.model.config import UserConfig
 from finance_manager.model.geldort import (
     Bankkonto,
@@ -24,10 +25,13 @@ from finance_manager.model.transaction import (
 
 __all__ = [
     "Auslage",
+    "Auszug",
+    "AuszugEntry",
     "Bankkonto",
     "Bargeld",
     "Currency",
     "Direction",
+    "EntryPart",
     "Geldort",
     "GeldortStatus",
     "Gutscheine",
