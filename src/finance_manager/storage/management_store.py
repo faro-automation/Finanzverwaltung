@@ -5,6 +5,7 @@ from datetime import date
 from decimal import Decimal
 
 from finance_manager.logic.management import Management
+from finance_manager.model.auszug import Auszug, AuszugEntry, EntryPart
 from finance_manager.model.config import UserConfig
 from finance_manager.model.geldort import (
     Bankkonto,
@@ -58,6 +59,8 @@ def save_management(database: Database, management: Management) -> None:
             save_topf_transfer(connection, transfer)
         for plan in management.salary_plans:
             save_salary_plan(connection, plan)
+        for auszug in management.get_unconfirmed_auszuege():
+            save_unconfirmed_auszug(connection, auszug)
 
 
 def load_management(database: Database) -> Management:
@@ -86,6 +89,9 @@ def load_management(database: Database) -> Management:
         real_transactions,
         topf_transfers,
         salary_plans,
+        load_unconfirmed_auszuege(
+            connection, geldorte_by_identifier, toepfe_by_first_name
+        ),
     )
 
 
@@ -481,4 +487,110 @@ def load_salary_part_items(
     return tuple(
         SalaryPartItem(name, restore_value(number, currency))
         for name, number, currency in rows
+    )
+
+
+def save_unconfirmed_auszug(connection: sqlite3.Connection, auszug: Auszug) -> None:
+    """Write one unconfirmed Auszug with its lines and their parts, in order.
+
+    The split is written as it is, even if it is incomplete or wrong: it is
+    only checked when the Auszug is confirmed.
+    """
+    geldort = auszug.geldort.identifier
+    start_number, currency = get_value_columns(auszug.start_value)
+    connection.execute(
+        "INSERT INTO unconfirmed_auszug VALUES (?, ?, ?, ?)",
+        (geldort, start_number, str(auszug.end_value.number), currency),
+    )
+    for entry_position, entry in enumerate(auszug.entries):
+        mark = entry.get_mark()
+        connection.execute(
+            "INSERT INTO unconfirmed_auszug_entry VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                geldort,
+                entry_position,
+                *get_value_columns(entry.value),
+                entry.transaction_date.isoformat(),
+                entry.statement_text,
+                mark.value if mark is not None else None,
+            ),
+        )
+        connection.executemany(
+            "INSERT INTO unconfirmed_auszug_entry_part VALUES (?, ?, ?, ?, ?, ?)",
+            [
+                (
+                    geldort,
+                    entry_position,
+                    position,
+                    part.topf.first_name,
+                    *get_value_columns(part.value),
+                )
+                for position, part in enumerate(entry.parts)
+            ],
+        )
+
+
+def load_unconfirmed_auszuege(
+    connection: sqlite3.Connection,
+    geldorte_by_identifier: dict[str, Geldort],
+    toepfe_by_first_name: dict[str, Topf],
+) -> tuple[Auszug, ...]:
+    """Read all unconfirmed Auszüge in the order they were added.
+
+    They are created as usual, so an Auszug whose lines do not lead from its
+    start to its end value is rejected with the usual error.
+    """
+    rows = connection.execute(
+        "SELECT geldort, start_value, end_value, currency FROM unconfirmed_auszug "
+        "ORDER BY rowid"
+    ).fetchall()
+    return tuple(
+        Auszug(
+            geldorte_by_identifier[geldort],
+            restore_value(start_number, currency),
+            restore_value(end_number, currency),
+            load_unconfirmed_entries(connection, geldort, toepfe_by_first_name),
+        )
+        for geldort, start_number, end_number, currency in rows
+    )
+
+
+def load_unconfirmed_entries(
+    connection: sqlite3.Connection,
+    geldort: str,
+    toepfe_by_first_name: dict[str, Topf],
+) -> tuple[AuszugEntry, ...]:
+    """Read the lines of the unconfirmed Auszug of this Geldort, in order."""
+    rows = connection.execute(
+        "SELECT position, value, currency, transaction_date, statement_text, mark "
+        "FROM unconfirmed_auszug_entry WHERE geldort = ? ORDER BY position",
+        (geldort,),
+    ).fetchall()
+    return tuple(
+        AuszugEntry(
+            restore_value(number, currency),
+            date.fromisoformat(transaction_date),
+            statement_text,
+            TransactionMark(mark) if mark is not None else None,
+            load_unconfirmed_parts(connection, geldort, position, toepfe_by_first_name),
+        )
+        for position, number, currency, transaction_date, statement_text, mark in rows
+    )
+
+
+def load_unconfirmed_parts(
+    connection: sqlite3.Connection,
+    geldort: str,
+    entry_position: int,
+    toepfe_by_first_name: dict[str, Topf],
+) -> tuple[EntryPart, ...]:
+    """Read the split of one line into Töpfe, in order."""
+    rows = connection.execute(
+        "SELECT topf, value, currency FROM unconfirmed_auszug_entry_part "
+        "WHERE geldort = ? AND entry_position = ? ORDER BY position",
+        (geldort, entry_position),
+    )
+    return tuple(
+        EntryPart(toepfe_by_first_name[topf], restore_value(number, currency))
+        for topf, number, currency in rows
     )

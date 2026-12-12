@@ -109,10 +109,40 @@ CREATE TABLE IF NOT EXISTS salary_part_item (
     FOREIGN KEY (valid_from_year, valid_from_month, part_position)
         REFERENCES salary_part (valid_from_year, valid_from_month, position)
 );
+CREATE TABLE IF NOT EXISTS unconfirmed_auszug (
+    geldort TEXT PRIMARY KEY REFERENCES geldort (identifier),
+    start_value TEXT NOT NULL,
+    end_value TEXT NOT NULL,
+    currency TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS unconfirmed_auszug_entry (
+    geldort TEXT NOT NULL REFERENCES unconfirmed_auszug (geldort),
+    position INTEGER NOT NULL,
+    value TEXT NOT NULL,
+    currency TEXT NOT NULL,
+    transaction_date TEXT NOT NULL,
+    statement_text TEXT NOT NULL,
+    mark TEXT,
+    PRIMARY KEY (geldort, position)
+);
+CREATE TABLE IF NOT EXISTS unconfirmed_auszug_entry_part (
+    geldort TEXT NOT NULL,
+    entry_position INTEGER NOT NULL,
+    position INTEGER NOT NULL,
+    topf TEXT NOT NULL REFERENCES topf (first_name),
+    value TEXT NOT NULL,
+    currency TEXT NOT NULL,
+    PRIMARY KEY (geldort, entry_position, position),
+    FOREIGN KEY (geldort, entry_position)
+        REFERENCES unconfirmed_auszug_entry (geldort, position)
+);
 """
 
 # Child tables come first, so deleting in this order never breaks a reference.
 TABLES_IN_DELETE_ORDER = (
+    "unconfirmed_auszug_entry_part",
+    "unconfirmed_auszug_entry",
+    "unconfirmed_auszug",
     "salary_part_item",
     "salary_part",
     "salary_plan",

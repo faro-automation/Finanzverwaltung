@@ -65,6 +65,7 @@ class Management:
         real_transactions: tuple[RealTransaction, ...],
         topf_transfers: tuple[TopfTransfer, ...],
         salary_plans: tuple[SalaryPlan, ...],
+        unconfirmed_auszuege: tuple[Auszug, ...],
     ) -> Self:
         """Rebuild a stored Management with everything that took effect."""
         management = cls()
@@ -74,6 +75,7 @@ class Management:
         management._real_transactions = list(real_transactions)
         management._topf_transfers = list(topf_transfers)
         management._salary_plans = list(salary_plans)
+        management._unconfirmed_auszuege = list(unconfirmed_auszuege)
         return management
 
     @property
