@@ -50,6 +50,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Management.split_salary` splits the salary that actually arrived into the
   Töpfe of the `SalaryPlan` valid in the given month; the remainder Topf gets the rest, and nothing is
   split if the money does not cover all parts
+- `Database` in `finance_manager.storage` opens or creates the SQLite file and
+  refuses files from a newer program version
+- `save_management` and `load_management` store the `UserConfig`, all Geldorte
+  and all Töpfe in the database and rebuild them with `restore(...)`
+- `save_management` and `load_management` also store all real transactions and
+  Topf transfers
+- `save_management` and `load_management` also store all salary plans with
+  their parts and items; `Management.salary_plans` lists them
+- `save_management` and `load_management` also store unconfirmed Auszüge with
+  their lines and their split into Töpfe, even if it is incomplete
 
 ### Changed
 

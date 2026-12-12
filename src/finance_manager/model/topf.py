@@ -2,6 +2,7 @@
 
 from decimal import Decimal
 from enum import Enum
+from typing import Self
 
 from finance_manager.model.config import UserConfig
 from finance_manager.model.errors import (
@@ -53,10 +54,40 @@ class Topf:
         }
         self._status = TopfStatus.ACTIVE
 
+    @classmethod
+    def restore(
+        cls,
+        first_name: str,
+        renames: tuple[tuple[Month, str], ...],
+        main_geldort: Geldort,
+        geldort_values: dict[str, Value],
+        status: TopfStatus,
+    ) -> Self:
+        """Rebuild a stored Topf without reserving its names again."""
+        # __new__ makes the object without calling __init__, so no name is
+        # registered; the stored UserConfig already holds all names.
+        topf = cls.__new__(cls)
+        topf._first_name = first_name
+        topf._renames = list(renames)
+        topf._main_geldort = main_geldort
+        topf._geldort_values = dict(geldort_values)
+        topf._status = status
+        return topf
+
     @property
     def name(self) -> str:
         """The current name: the one from the latest rename, or the first name."""
         return self._renames[-1][1] if self._renames else self._first_name
+
+    @property
+    def first_name(self) -> str:
+        """The name the Topf was created with."""
+        return self._first_name
+
+    @property
+    def renames(self) -> tuple[tuple[Month, str], ...]:
+        """Every rename as month it applies from and new name, oldest first."""
+        return tuple(self._renames)
 
     @property
     def main_geldort(self) -> Geldort:

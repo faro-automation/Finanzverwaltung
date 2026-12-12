@@ -2,6 +2,7 @@
 
 from datetime import date
 from decimal import Decimal
+from typing import Self
 
 from finance_manager.model.auszug import Auszug, AuszugEntry
 from finance_manager.model.config import UserConfig
@@ -55,6 +56,33 @@ class Management:
         self._topf_transfers: list[TopfTransfer] = []
         self._salary_plans: list[SalaryPlan] = []
 
+    @classmethod
+    def restore(
+        cls,
+        config: UserConfig,
+        geldorte: tuple[Geldort, ...],
+        toepfe: tuple[Topf, ...],
+        real_transactions: tuple[RealTransaction, ...],
+        topf_transfers: tuple[TopfTransfer, ...],
+        salary_plans: tuple[SalaryPlan, ...],
+        unconfirmed_auszuege: tuple[Auszug, ...],
+    ) -> Self:
+        """Rebuild a stored Management with everything that took effect."""
+        management = cls()
+        management._config = config
+        management._geldorte = list(geldorte)
+        management._toepfe = list(toepfe)
+        management._real_transactions = list(real_transactions)
+        management._topf_transfers = list(topf_transfers)
+        management._salary_plans = list(salary_plans)
+        management._unconfirmed_auszuege = list(unconfirmed_auszuege)
+        return management
+
+    @property
+    def config(self) -> UserConfig:
+        """The UserConfig with all counters and Topf names, e.g. for storing."""
+        return self._config
+
     @property
     def geldorte(self) -> tuple[Geldort, ...]:
         """All Geldorte in the order they were created."""
@@ -74,6 +102,11 @@ class Management:
     def topf_transfers(self) -> tuple[TopfTransfer, ...]:
         """All TopfTransfers in the order they took effect."""
         return tuple(self._topf_transfers)
+
+    @property
+    def salary_plans(self) -> tuple[SalaryPlan, ...]:
+        """All salary plans in the order they were added."""
+        return tuple(self._salary_plans)
 
     def create_bankkonto(self, name: str, bank: str, kontoart: Kontoart) -> Bankkonto:
         """Create a Bankkonto, keep it and return it."""

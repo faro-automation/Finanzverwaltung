@@ -2,6 +2,7 @@
 
 from datetime import date
 from enum import Enum
+from typing import Self
 
 from finance_manager.model.config import UserConfig
 from finance_manager.model.errors import (
@@ -85,6 +86,28 @@ class RealTransaction(Transaction):
         self._mark = mark
         self._topf = topf
 
+    @classmethod
+    def restore(
+        cls,
+        identifier: str,
+        value: Value,
+        transaction_date: date,
+        geldort: Geldort,
+        statement_text: str,
+        mark: TransactionMark | None,
+        topf: Topf | None,
+    ) -> Self:
+        """Rebuild a stored RealTransaction without counting a new identifier."""
+        # __new__ makes the object without calling __init__, so nothing is counted.
+        transaction = cls.__new__(cls)
+        Transaction.__init__(transaction, value, transaction_date)
+        transaction._identifier = identifier
+        transaction._geldort = geldort
+        transaction._statement_text = statement_text
+        transaction._mark = mark
+        transaction._topf = topf
+        return transaction
+
     @property
     def identifier(self) -> str:
         """The unique identifier, e.g. "2026_03_0042"."""
@@ -162,6 +185,32 @@ class TopfTransfer(Transaction):
         self._target = target
         self._geldort = geldort
         self._split_of = split_of
+
+    @classmethod
+    def restore(
+        cls,
+        identifier: str,
+        value: Value,
+        transaction_date: date,
+        source: Topf,
+        target: Topf,
+        geldort: Geldort,
+        split_of: RealTransaction | None,
+    ) -> Self:
+        """Rebuild a stored TopfTransfer without counting or checking again.
+
+        It was checked when it was created; checking again could reject it,
+        e.g. because one of its Töpfe has been aufgelöst since.
+        """
+        # __new__ makes the object without calling __init__, so nothing is counted.
+        transfer = cls.__new__(cls)
+        Transaction.__init__(transfer, value, transaction_date)
+        transfer._identifier = identifier
+        transfer._source = source
+        transfer._target = target
+        transfer._geldort = geldort
+        transfer._split_of = split_of
+        return transfer
 
     @property
     def identifier(self) -> str:
