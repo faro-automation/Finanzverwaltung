@@ -52,6 +52,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   split if the money does not cover all parts
 - `Database` in `finance_manager.storage` opens or creates the SQLite file and
   refuses files from a newer program version
+- `save_management` and `load_management` store the `UserConfig`, all Geldorte
+  and all Töpfe in the database and rebuild them with `restore(...)`
 
 ### Changed
 

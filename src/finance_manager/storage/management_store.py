@@ -1,0 +1,220 @@
+"""Saving the whole Management into the database and loading it back."""
+
+import sqlite3
+from decimal import Decimal
+
+from finance_manager.logic.management import Management
+from finance_manager.model.config import UserConfig
+from finance_manager.model.geldort import (
+    Bankkonto,
+    Bargeld,
+    Geldort,
+    GeldortStatus,
+    Gutscheine,
+    Kontoart,
+)
+from finance_manager.model.money import Currency, Value
+from finance_manager.model.month import Month
+from finance_manager.model.topf import Topf, TopfStatus
+from finance_manager.storage.database import Database
+from finance_manager.storage.schema import TABLES_IN_DELETE_ORDER
+
+BANKKONTO_KIND = "bankkonto"
+BARGELD_KIND = "bargeld"
+GUTSCHEINE_KIND = "gutscheine"
+
+
+def save_management(database: Database, management: Management) -> None:
+    """Replace everything stored with the current state of the Management.
+
+    Everything is written in one go: if anything fails, the file keeps its
+    previous state.
+    """
+    connection = database.connection
+    with connection:  # commits at the end, or rolls back on an error
+        for table in TABLES_IN_DELETE_ORDER:
+            # Table names cannot be passed as parameters; these are constants.
+            connection.execute(f"DELETE FROM {table}")
+        save_config(connection, management.config)
+        for geldort in management.geldorte:
+            save_geldort(connection, geldort)
+        for topf in management.toepfe:
+            save_topf(connection, topf)
+
+
+def load_management(database: Database) -> Management:
+    """Rebuild the stored Management; an empty file gives an empty Management."""
+    connection = database.connection
+    geldorte = load_geldorte(connection)
+    geldorte_by_identifier = {geldort.identifier: geldort for geldort in geldorte}
+    toepfe = load_toepfe(connection, geldorte_by_identifier)
+    return Management.restore(load_config(connection), geldorte, toepfe)
+
+
+def save_config(connection: sqlite3.Connection, config: UserConfig) -> None:
+    """Write all counters and Topf names of the UserConfig."""
+    connection.executemany(
+        "INSERT INTO geldort_counter VALUES (?, ?, ?)",
+        [(*parts, number) for parts, number in config.geldort_counters.items()],
+    )
+    connection.executemany(
+        "INSERT INTO transaction_counter VALUES (?, ?, ?)",
+        [(*month, number) for month, number in config.transaction_counters.items()],
+    )
+    connection.executemany(
+        "INSERT INTO topf_transfer_counter VALUES (?, ?, ?, ?)",
+        [(*key, number) for key, number in config.topf_transfer_counters.items()],
+    )
+    connection.executemany(
+        "INSERT INTO topf_name VALUES (?)",
+        [(name,) for name in sorted(config.topf_names)],
+    )
+
+
+def load_config(connection: sqlite3.Connection) -> UserConfig:
+    """Read all counters and Topf names into a UserConfig."""
+    geldort_counters = {
+        (first_part, second_part): number
+        for first_part, second_part, number in connection.execute(
+            "SELECT first_part, second_part, number FROM geldort_counter"
+        )
+    }
+    transaction_counters = {
+        (year, month): number
+        for year, month, number in connection.execute(
+            "SELECT year, month, number FROM transaction_counter"
+        )
+    }
+    topf_transfer_counters = {
+        (year, month, topf_name): number
+        for year, month, topf_name, number in connection.execute(
+            "SELECT year, month, topf_name, number FROM topf_transfer_counter"
+        )
+    }
+    topf_names = {name for (name,) in connection.execute("SELECT name FROM topf_name")}
+    return UserConfig.restore(
+        geldort_counters, transaction_counters, topf_transfer_counters, topf_names
+    )
+
+
+def save_geldort(connection: sqlite3.Connection, geldort: Geldort) -> None:
+    """Write one Geldort with its kind, value and status."""
+    bank = geldort.bank if isinstance(geldort, Bankkonto) else None
+    kontoart = geldort.kontoart.value if isinstance(geldort, Bankkonto) else None
+    value = geldort.get_actual_value()
+    connection.execute(
+        "INSERT INTO geldort VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            geldort.identifier,
+            get_geldort_kind(geldort),
+            geldort.name,
+            bank,
+            kontoart,
+            str(value.number),
+            value.currency.name,
+            geldort.status.value,
+        ),
+    )
+
+
+def get_geldort_kind(geldort: Geldort) -> str:
+    """Return the stored kind of a Geldort, so it can be rebuilt as the same class."""
+    kind = GUTSCHEINE_KIND
+    if isinstance(geldort, Bankkonto):
+        kind = BANKKONTO_KIND
+    elif isinstance(geldort, Bargeld):
+        kind = BARGELD_KIND
+    return kind
+
+
+def load_geldorte(connection: sqlite3.Connection) -> tuple[Geldort, ...]:
+    """Read all Geldorte in the order they were saved."""
+    rows = connection.execute(
+        "SELECT identifier, kind, name, bank, kontoart, actual_value, currency, "
+        "status FROM geldort ORDER BY rowid"
+    )
+    return tuple(restore_geldort(row) for row in rows)
+
+
+def restore_geldort(row: tuple[str, str, str, str, str, str, str, str]) -> Geldort:
+    """Rebuild one Geldort as the class its kind names."""
+    identifier, kind, name, bank, kontoart, number, currency, status = row
+    value = Value(Decimal(number), Currency[currency])
+    geldort_status = GeldortStatus(status)
+    geldort: Geldort
+    if kind == BANKKONTO_KIND:
+        geldort = Bankkonto.restore(
+            name, bank, Kontoart(kontoart), identifier, value, geldort_status
+        )
+    elif kind == BARGELD_KIND:
+        geldort = Bargeld.restore(name, identifier, value, geldort_status)
+    else:
+        geldort = Gutscheine.restore(name, identifier, value, geldort_status)
+    return geldort
+
+
+def save_topf(connection: sqlite3.Connection, topf: Topf) -> None:
+    """Write one Topf with its renames and its values per Geldort."""
+    connection.execute(
+        "INSERT INTO topf VALUES (?, ?, ?)",
+        (topf.first_name, topf.main_geldort.identifier, topf.status.value),
+    )
+    connection.executemany(
+        "INSERT INTO topf_rename VALUES (?, ?, ?, ?)",
+        [
+            (topf.first_name, month.year, month.number, name)
+            for month, name in topf.renames
+        ],
+    )
+    connection.executemany(
+        "INSERT INTO topf_geldort_value VALUES (?, ?, ?, ?)",
+        [
+            (topf.first_name, identifier, str(value.number), value.currency.name)
+            for identifier, value in topf.geldort_values.items()
+        ],
+    )
+
+
+def load_toepfe(
+    connection: sqlite3.Connection, geldorte_by_identifier: dict[str, Geldort]
+) -> tuple[Topf, ...]:
+    """Read all Töpfe in the order they were saved."""
+    rows = connection.execute(
+        "SELECT first_name, main_geldort, status FROM topf ORDER BY rowid"
+    ).fetchall()
+    return tuple(
+        Topf.restore(
+            first_name,
+            load_renames(connection, first_name),
+            geldorte_by_identifier[main_geldort],
+            load_geldort_values(connection, first_name),
+            TopfStatus(status),
+        )
+        for first_name, main_geldort, status in rows
+    )
+
+
+def load_renames(
+    connection: sqlite3.Connection, first_name: str
+) -> tuple[tuple[Month, str], ...]:
+    """Read the renames of one Topf, oldest first."""
+    rows = connection.execute(
+        "SELECT valid_from_year, valid_from_month, name FROM topf_rename "
+        "WHERE topf = ? ORDER BY valid_from_year, valid_from_month",
+        (first_name,),
+    )
+    return tuple((Month(year, number), name) for year, number, name in rows)
+
+
+def load_geldort_values(
+    connection: sqlite3.Connection, first_name: str
+) -> dict[str, Value]:
+    """Read the values of one Topf per Geldort identifier."""
+    rows = connection.execute(
+        "SELECT geldort, value, currency FROM topf_geldort_value WHERE topf = ?",
+        (first_name,),
+    )
+    return {
+        identifier: Value(Decimal(number), Currency[currency])
+        for identifier, number, currency in rows
+    }

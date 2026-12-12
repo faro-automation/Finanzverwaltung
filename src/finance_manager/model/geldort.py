@@ -3,6 +3,7 @@
 from abc import ABC, abstractmethod
 from decimal import Decimal
 from enum import Enum
+from typing import Self
 
 from finance_manager.model.config import UserConfig
 from finance_manager.model.errors import (
@@ -49,6 +50,19 @@ class Geldort(ABC):
         self._identifier = f"{parts[0]}_{parts[1]}_{number:02d}"
         self._actual_value = Value(Decimal(0))
         self._status = GeldortStatus.ACTIVE
+
+    @classmethod
+    def _create_restored(
+        cls, name: str, identifier: str, actual_value: Value, status: GeldortStatus
+    ) -> Self:
+        """Rebuild a stored Geldort without counting a new identifier."""
+        # __new__ makes the object without calling __init__, so nothing is counted.
+        geldort = cls.__new__(cls)
+        geldort._name = name
+        geldort._identifier = identifier
+        geldort._actual_value = actual_value
+        geldort._status = status
+        return geldort
 
     @property
     def name(self) -> str:
@@ -109,6 +123,22 @@ class Bankkonto(Geldort):
         self._kontoart = kontoart
         super().__init__(config, name)
 
+    @classmethod
+    def restore(
+        cls,
+        name: str,
+        bank: str,
+        kontoart: Kontoart,
+        identifier: str,
+        actual_value: Value,
+        status: GeldortStatus,
+    ) -> Self:
+        """Rebuild a stored Bankkonto without counting a new identifier."""
+        bankkonto = cls._create_restored(name, identifier, actual_value, status)
+        bankkonto._bank = bank
+        bankkonto._kontoart = kontoart
+        return bankkonto
+
     @property
     def bank(self) -> str:
         """The bank that holds the account."""
@@ -127,6 +157,13 @@ class Bankkonto(Geldort):
 class Bargeld(Geldort):
     """Cash, e.g. the Schublade, identified like "Bargeld_Schublade_01"."""
 
+    @classmethod
+    def restore(
+        cls, name: str, identifier: str, actual_value: Value, status: GeldortStatus
+    ) -> Self:
+        """Rebuild a stored Bargeld without counting a new identifier."""
+        return cls._create_restored(name, identifier, actual_value, status)
+
     def get_identifier_parts(self) -> tuple[str, str]:
         """Return "Bargeld" and the chosen name."""
         return ("Bargeld", self._name)
@@ -134,6 +171,13 @@ class Bargeld(Geldort):
 
 class Gutscheine(Geldort):
     """A collection of vouchers counting as money, e.g. "Gutscheine_Geburtstag_01"."""
+
+    @classmethod
+    def restore(
+        cls, name: str, identifier: str, actual_value: Value, status: GeldortStatus
+    ) -> Self:
+        """Rebuild stored Gutscheine without counting a new identifier."""
+        return cls._create_restored(name, identifier, actual_value, status)
 
     def get_identifier_parts(self) -> tuple[str, str]:
         """Return "Gutscheine" and the chosen name."""

@@ -2,6 +2,7 @@
 
 from datetime import date
 from decimal import Decimal
+from typing import Self
 
 from finance_manager.model.auszug import Auszug, AuszugEntry
 from finance_manager.model.config import UserConfig
@@ -54,6 +55,25 @@ class Management:
         self._real_transactions: list[RealTransaction] = []
         self._topf_transfers: list[TopfTransfer] = []
         self._salary_plans: list[SalaryPlan] = []
+
+    @classmethod
+    def restore(
+        cls,
+        config: UserConfig,
+        geldorte: tuple[Geldort, ...],
+        toepfe: tuple[Topf, ...],
+    ) -> Self:
+        """Rebuild a stored Management from its UserConfig, Geldorte and Töpfe."""
+        management = cls()
+        management._config = config
+        management._geldorte = list(geldorte)
+        management._toepfe = list(toepfe)
+        return management
+
+    @property
+    def config(self) -> UserConfig:
+        """The UserConfig with all counters and Topf names, e.g. for storing."""
+        return self._config
 
     @property
     def geldorte(self) -> tuple[Geldort, ...]:

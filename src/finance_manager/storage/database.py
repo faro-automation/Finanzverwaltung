@@ -4,6 +4,7 @@ import sqlite3
 from pathlib import Path
 
 from finance_manager.storage.errors import DatabaseVersionTooNewError
+from finance_manager.storage.schema import SCHEMA
 
 # The version of the table layout; raise it whenever the layout changes.
 SCHEMA_VERSION = 1
@@ -15,8 +16,9 @@ class Database:
     """An open SQLite file with all data of the user.
 
     A file that does not exist yet is created with the current schema
-    version. The schema version tells which table layout a file has. A file
-    from a newer program version is not opened, so nothing in it gets damaged.
+    version and all tables. The schema version tells which table layout a
+    file has. A file from a newer program version is not opened, so nothing
+    in it gets damaged.
     """
 
     def __init__(self, path: Path) -> None:
@@ -27,6 +29,14 @@ class Database:
             raise DatabaseVersionTooNewError(file_version, SCHEMA_VERSION)
         if file_version == 0:
             self._set_schema_version(SCHEMA_VERSION)
+        # SQLite checks references between tables only when asked to.
+        self._connection.execute("PRAGMA foreign_keys = ON")
+        self._connection.executescript(SCHEMA)
+
+    @property
+    def connection(self) -> sqlite3.Connection:
+        """The open connection to the file, for reading and writing tables."""
+        return self._connection
 
     def get_schema_version(self) -> int:
         """Return the schema version of the file; 0 for a new, empty file."""
