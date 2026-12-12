@@ -56,6 +56,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and all Töpfe in the database and rebuild them with `restore(...)`
 - `save_management` and `load_management` also store all real transactions and
   Topf transfers
+- `save_management` and `load_management` also store all salary plans with
+  their parts and items; `Management.salary_plans` lists them
 
 ### Changed
 

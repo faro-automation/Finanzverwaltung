@@ -77,10 +77,45 @@ CREATE TABLE IF NOT EXISTS topf_transfer (
     geldort TEXT NOT NULL REFERENCES geldort (identifier),
     split_of TEXT REFERENCES real_transaction (identifier)
 );
+CREATE TABLE IF NOT EXISTS salary_plan (
+    valid_from_year INTEGER NOT NULL,
+    valid_from_month INTEGER NOT NULL,
+    salary_value TEXT NOT NULL,
+    currency TEXT NOT NULL,
+    salary_geldort TEXT NOT NULL REFERENCES geldort (identifier),
+    salary_topf TEXT NOT NULL REFERENCES topf (first_name),
+    remainder_topf TEXT NOT NULL REFERENCES topf (first_name),
+    PRIMARY KEY (valid_from_year, valid_from_month)
+);
+CREATE TABLE IF NOT EXISTS salary_part (
+    valid_from_year INTEGER NOT NULL,
+    valid_from_month INTEGER NOT NULL,
+    position INTEGER NOT NULL,
+    topf TEXT NOT NULL REFERENCES topf (first_name),
+    geldort TEXT NOT NULL REFERENCES geldort (identifier),
+    PRIMARY KEY (valid_from_year, valid_from_month, position),
+    FOREIGN KEY (valid_from_year, valid_from_month)
+        REFERENCES salary_plan (valid_from_year, valid_from_month)
+);
+CREATE TABLE IF NOT EXISTS salary_part_item (
+    valid_from_year INTEGER NOT NULL,
+    valid_from_month INTEGER NOT NULL,
+    part_position INTEGER NOT NULL,
+    position INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    value TEXT NOT NULL,
+    currency TEXT NOT NULL,
+    PRIMARY KEY (valid_from_year, valid_from_month, part_position, position),
+    FOREIGN KEY (valid_from_year, valid_from_month, part_position)
+        REFERENCES salary_part (valid_from_year, valid_from_month, position)
+);
 """
 
 # Child tables come first, so deleting in this order never breaks a reference.
 TABLES_IN_DELETE_ORDER = (
+    "salary_part_item",
+    "salary_part",
+    "salary_plan",
     "topf_transfer",
     "real_transaction",
     "topf_geldort_value",

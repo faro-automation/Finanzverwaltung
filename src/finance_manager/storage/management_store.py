@@ -16,6 +16,12 @@ from finance_manager.model.geldort import (
 )
 from finance_manager.model.money import Currency, Value
 from finance_manager.model.month import Month
+from finance_manager.model.salary import (
+    Salary,
+    SalaryPart,
+    SalaryPartItem,
+    SalaryPlan,
+)
 from finance_manager.model.topf import Topf, TopfStatus
 from finance_manager.model.transaction import (
     RealTransaction,
@@ -50,6 +56,8 @@ def save_management(database: Database, management: Management) -> None:
             save_real_transaction(connection, transaction)
         for transfer in management.topf_transfers:
             save_topf_transfer(connection, transfer)
+        for plan in management.salary_plans:
+            save_salary_plan(connection, plan)
 
 
 def load_management(database: Database) -> Management:
@@ -68,8 +76,16 @@ def load_management(database: Database) -> Management:
         toepfe_by_first_name,
         {transaction.identifier: transaction for transaction in real_transactions},
     )
+    salary_plans = load_salary_plans(
+        connection, geldorte_by_identifier, toepfe_by_first_name
+    )
     return Management.restore(
-        load_config(connection), geldorte, toepfe, real_transactions, topf_transfers
+        load_config(connection),
+        geldorte,
+        toepfe,
+        real_transactions,
+        topf_transfers,
+        salary_plans,
     )
 
 
@@ -351,4 +367,118 @@ def load_topf_transfers(
             geldort,
             split_of,
         ) in rows
+    )
+
+
+def save_salary_plan(connection: sqlite3.Connection, plan: SalaryPlan) -> None:
+    """Write one SalaryPlan with its parts and their items, keeping their order."""
+    month = (plan.valid_from.year, plan.valid_from.number)
+    salary = plan.salary
+    connection.execute(
+        "INSERT INTO salary_plan VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (
+            *month,
+            *get_value_columns(salary.value),
+            salary.geldort.identifier,
+            salary.topf.first_name,
+            plan.remainder_topf.first_name,
+        ),
+    )
+    for part_position, part in enumerate(plan.allocation):
+        connection.execute(
+            "INSERT INTO salary_part VALUES (?, ?, ?, ?, ?)",
+            (*month, part_position, part.topf.first_name, part.geldort.identifier),
+        )
+        connection.executemany(
+            "INSERT INTO salary_part_item VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [
+                (
+                    *month,
+                    part_position,
+                    position,
+                    item.name,
+                    *get_value_columns(item.value),
+                )
+                for position, item in enumerate(part.items)
+            ],
+        )
+
+
+def load_salary_plans(
+    connection: sqlite3.Connection,
+    geldorte_by_identifier: dict[str, Geldort],
+    toepfe_by_first_name: dict[str, Topf],
+) -> tuple[SalaryPlan, ...]:
+    """Read all SalaryPlans in the order they were added.
+
+    They are created as usual, so a stored allocation that exceeds its salary
+    is rejected with the usual error.
+    """
+    rows = connection.execute(
+        "SELECT valid_from_year, valid_from_month, salary_value, currency, "
+        "salary_geldort, salary_topf, remainder_topf FROM salary_plan ORDER BY rowid"
+    ).fetchall()
+    return tuple(
+        SalaryPlan(
+            Salary(
+                restore_value(number, currency),
+                geldorte_by_identifier[salary_geldort],
+                toepfe_by_first_name[salary_topf],
+            ),
+            toepfe_by_first_name[remainder_topf],
+            Month(year, month_number),
+            load_salary_parts(
+                connection,
+                Month(year, month_number),
+                geldorte_by_identifier,
+                toepfe_by_first_name,
+            ),
+        )
+        for (
+            year,
+            month_number,
+            number,
+            currency,
+            salary_geldort,
+            salary_topf,
+            remainder_topf,
+        ) in rows
+    )
+
+
+def load_salary_parts(
+    connection: sqlite3.Connection,
+    valid_from: Month,
+    geldorte_by_identifier: dict[str, Geldort],
+    toepfe_by_first_name: dict[str, Topf],
+) -> tuple[SalaryPart, ...]:
+    """Read the parts of the SalaryPlan that starts in this month, in order."""
+    rows = connection.execute(
+        "SELECT position, topf, geldort FROM salary_part "
+        "WHERE valid_from_year = ? AND valid_from_month = ? ORDER BY position",
+        (valid_from.year, valid_from.number),
+    ).fetchall()
+    return tuple(
+        SalaryPart(
+            toepfe_by_first_name[topf],
+            geldorte_by_identifier[geldort],
+            load_salary_part_items(connection, valid_from, position),
+        )
+        for position, topf, geldort in rows
+    )
+
+
+def load_salary_part_items(
+    connection: sqlite3.Connection, valid_from: Month, part_position: int
+) -> tuple[SalaryPartItem, ...]:
+    """Read the items of one SalaryPart, in order."""
+    rows = connection.execute(
+        "SELECT name, value, currency FROM salary_part_item "
+        "WHERE valid_from_year = ? AND valid_from_month = ? AND part_position = ? "
+        "ORDER BY position",
+        (valid_from.year, valid_from.number, part_position),
+    )
+    return tuple(
+        SalaryPartItem(name, restore_value(number, currency))
+        for name, number, currency in rows
     )

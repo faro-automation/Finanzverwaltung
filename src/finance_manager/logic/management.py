@@ -64,6 +64,7 @@ class Management:
         toepfe: tuple[Topf, ...],
         real_transactions: tuple[RealTransaction, ...],
         topf_transfers: tuple[TopfTransfer, ...],
+        salary_plans: tuple[SalaryPlan, ...],
     ) -> Self:
         """Rebuild a stored Management with everything that took effect."""
         management = cls()
@@ -72,6 +73,7 @@ class Management:
         management._toepfe = list(toepfe)
         management._real_transactions = list(real_transactions)
         management._topf_transfers = list(topf_transfers)
+        management._salary_plans = list(salary_plans)
         return management
 
     @property
@@ -98,6 +100,11 @@ class Management:
     def topf_transfers(self) -> tuple[TopfTransfer, ...]:
         """All TopfTransfers in the order they took effect."""
         return tuple(self._topf_transfers)
+
+    @property
+    def salary_plans(self) -> tuple[SalaryPlan, ...]:
+        """All salary plans in the order they were added."""
+        return tuple(self._salary_plans)
 
     def create_bankkonto(self, name: str, bank: str, kontoart: Kontoart) -> Bankkonto:
         """Create a Bankkonto, keep it and return it."""
