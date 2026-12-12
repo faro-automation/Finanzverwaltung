@@ -50,6 +50,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Management.split_salary` splits the salary that actually arrived into the
   Töpfe of the `SalaryPlan` valid in the given month; the remainder Topf gets the rest, and nothing is
   split if the money does not cover all parts
+- `Database` in `finance_manager.storage` opens or creates the SQLite file and
+  refuses files from a newer program version
 
 ### Changed
 
